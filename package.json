@@ -1,0 +1,22 @@
+{
+  "name": "oshkosh-gtr",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Oshkosh GTR — Open-world 3D browser sandbox built with Three.js and TypeScript.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}

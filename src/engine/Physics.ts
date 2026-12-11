@@ -1,0 +1,959 @@
+/**
+ * Deep module for arcade 3D vehicle dynamics, crashes, water sinking, pedestrian impacts,
+ * and Jon Jon's foot locomotion / swimming / energy system.
+ */
+
+import { angleDiff, clamp, dist, lerpAngle } from '../shared/math';
+import type {
+  DynamicPropEntity,
+  NpcEntity,
+  PlayerState,
+  VehicleEntity,
+  WorldEvent,
+} from '../shared/types';
+import { isBoatVehicle, VEHICLE_SPECS } from './Catalog';
+import type { CityMap } from './CityMap';
+
+export interface VehicleControlInput {
+  throttle: number; // -1..1
+  steer: number; // -1..1
+  handbrake: boolean;
+  boost: boolean;
+  speedBonusMult?: number;
+  nitroDrainMult?: number;
+  laneAssist?: boolean;
+  gripMult?: number;
+}
+
+export interface PedHitResult {
+  vehicle: VehicleEntity;
+  x: number;
+  y: number;
+  role: NpcEntity['role'];
+}
+
+export const PLAYER_RADIUS = 12;
+
+export function getVehicleCollisionRadius(vehicle: VehicleEntity): number {
+  const spec = VEHICLE_SPECS[vehicle.kind];
+  return spec.width * 0.48 + spec.length * 0.16;
+}
+
+/** Returns the 2-circle oriented capsule approximating a vehicle's real rectangular footprint. */
+function getVehicleCapsule(v: VehicleEntity): { r: number; c1x: number; c1y: number; c2x: number; c2y: number } {
+  const spec = VEHICLE_SPECS[v.kind];
+  const r = spec.width * 0.45;
+  const halfSep = Math.max(0, spec.length * 0.5 - r);
+  const dx = Math.cos(v.angle) * halfSep;
+  const dy = Math.sin(v.angle) * halfSep;
+  return { r, c1x: v.x - dx, c1y: v.y - dy, c2x: v.x + dx, c2y: v.y + dy };
+}
+
+/** Single source of truth for applying hull damage, igniting engine fire, and triggering vehicle wrecks at 0 HP. */
+export function applyVehicleDamage(
+  v: VehicleEntity,
+  amount: number,
+  events: WorldEvent[],
+): boolean {
+  if (v.wrecked || amount <= 0) return false;
+  v.health = Math.max(0, v.health - amount);
+
+  // Ignite dramatic burning-engine warning state (< 24% hull) so Jon Jon gets ~3.2s to dive out before explosion!
+  if (v.health > 0 && v.health <= v.maxHealth * 0.24 && !v.onFire && !v.sinking) {
+    v.onFire = true;
+    v.fireTimer = 3.2;
+    if (v.driver === 'player') {
+      events.push({
+        type: 'toast',
+        text: '🔥 ENGINE ON FIRE — BAIL OUT NOW [E]!',
+        tone: 'alert',
+      });
+    }
+  }
+
+  if (v.health <= 0) {
+    v.wrecked = true;
+    v.onFire = false;
+    v.fireTimer = 0;
+    v.sirenOn = false;
+    v.drifting = false;
+    v.nitro = 0;
+    if (v.driver === 'traffic' || v.driver === 'police') {
+      v.driver = 'none';
+    }
+    v.angularVelocity += (Math.random() < 0.5 ? -1 : 1) * 2.4;
+    events.push({ type: 'vehicle_wreck', x: v.x, y: v.y, color: v.color });
+    events.push({ type: 'explosion', x: v.x, y: v.y, radius: 145, color: '#ff6b00' });
+    return true;
+  }
+  return false;
+}
+
+/** Buoyant marine vessel physics keeping boats floating across lakes/rivers and off piers & shores. */
+function stepBoatPhysics(
+  v: VehicleEntity,
+  ctrl: VehicleControlInput,
+  city: CityMap,
+  dt: number,
+  events: WorldEvent[],
+): { impactSpeed: number; wreckedNow: boolean; sunkNow: boolean } {
+  const spec = VEHICLE_SPECS[v.kind];
+  const speedBonus = ctrl.speedBonusMult ?? 1;
+  const nitroDrain = ctrl.nitroDrainMult ?? 1;
+
+  v.sinking = false;
+  v.z = 0;
+  v.drifting = false;
+  v.angularVelocity = 0;
+
+  if (v.wrecked || v.empDisabledTimer > 0) {
+    if (v.empDisabledTimer > 0) {
+      v.empDisabledTimer = Math.max(0, v.empDisabledTimer - dt);
+    }
+    const drag = Math.exp(-1.9 * dt);
+    v.vx *= drag;
+    v.vy *= drag;
+    v.speed = Math.hypot(v.vx, v.vy);
+  } else {
+    const cos = Math.cos(v.angle);
+    const sin = Math.sin(v.angle);
+
+    let forwardVel = v.vx * cos + v.vy * sin;
+    let lateralVel = -v.vx * sin + v.vy * cos;
+
+    const damagePenalty = v.health < spec.maxHealth * 0.35 ? 0.8 : 1;
+    const boosting = ctrl.boost && v.nitro > 4 && ctrl.throttle > 0;
+    const maxFwd = spec.maxSpeed * speedBonus * damagePenalty * (boosting ? 1.28 : 1);
+
+    if (boosting) {
+      v.nitro = Math.max(0, v.nitro - 24 * nitroDrain * dt);
+    } else if (v.driver === 'player') {
+      v.nitro = Math.min(100, v.nitro + 12 * dt);
+    }
+
+    if (ctrl.throttle > 0.05) {
+      forwardVel += ctrl.throttle * spec.acceleration * speedBonus * damagePenalty * (boosting ? 1.45 : 1) * dt;
+    } else if (ctrl.throttle < -0.05) {
+      if (forwardVel > 20) {
+        forwardVel = Math.max(0, forwardVel + ctrl.throttle * spec.brakeForce * dt);
+      } else {
+        forwardVel += ctrl.throttle * spec.acceleration * 0.56 * dt;
+      }
+    } else {
+      forwardVel *= Math.exp(-1.45 * dt);
+      if (Math.abs(forwardVel) < 3) forwardVel = 0;
+    }
+
+    if (ctrl.handbrake) {
+      forwardVel *= Math.exp(-2.6 * dt);
+    }
+
+    forwardVel = clamp(forwardVel, -spec.reverseSpeed, maxFwd);
+
+    // Thrust-assisted marine rudder response even at low marina docking speeds
+    const thrustSteer = Math.abs(ctrl.throttle) > 0.05 ? 0.48 : 0.16;
+    const steerAuthority = Math.max(thrustSteer, clamp(Math.abs(forwardVel) / 85, 0, 1));
+    const dirSign = forwardVel >= -8 ? 1 : -1;
+    v.steerAngle = ctrl.steer * 0.55;
+    v.angle += ctrl.steer * spec.turnRate * steerAuthority * dirSign * dt;
+
+    lateralVel *= Math.exp(-spec.grip * dt);
+
+    const newCos = Math.cos(v.angle);
+    const newSin = Math.sin(v.angle);
+    v.vx = newCos * forwardVel - newSin * lateralVel;
+    v.vy = newSin * forwardVel + newCos * lateralVel;
+    v.speed = Math.hypot(v.vx, v.vy);
+
+    if (v.speed > 95 && Math.random() < 0.18) {
+      events.push({
+        type: 'water_splash',
+        x: v.x - newCos * (spec.length * 0.42),
+        y: v.y - newSin * (spec.length * 0.42),
+        intensity: clamp(v.speed / 280, 0.35, 1.0),
+      });
+    }
+  }
+
+  const probeCos = Math.cos(v.angle);
+  const probeSin = Math.sin(v.angle);
+  const bowOffset = spec.length * 0.34;
+  const isValidPose = (cx: number, cy: number): boolean => {
+    if (cx < 290 || cx > city.width - 90 || cy < 300 || cy > city.height - 280) return false;
+    if (!city.getNavigableWaterAt(cx, cy).inWater) return false;
+    const bx = cx + probeCos * bowOffset;
+    const by = cy + probeSin * bowOffset;
+    if (bx < 280 || bx > city.width - 70 || by < 290 || by > city.height - 260) return false;
+    return city.getNavigableWaterAt(bx, by).inWater;
+  };
+
+  const nextX = v.x + v.vx * dt;
+  const nextY = v.y + v.vy * dt;
+
+  if (isValidPose(nextX, nextY)) {
+    v.x = nextX;
+    v.y = nextY;
+  } else if (isValidPose(nextX, v.y)) {
+    v.x = nextX;
+    v.vy *= 0.2;
+    v.speed = Math.hypot(v.vx, v.vy);
+  } else if (isValidPose(v.x, nextY)) {
+    v.y = nextY;
+    v.vx *= 0.2;
+    v.speed = Math.hypot(v.vx, v.vy);
+  } else {
+    v.vx *= -0.22;
+    v.vy *= -0.22;
+    v.speed = Math.hypot(v.vx, v.vy);
+  }
+
+  return { impactSpeed: 0, wreckedNow: false, sunkNow: false };
+}
+
+/** Advances one vehicle's physics, building crashes, and water/fountain sinking. */
+export function stepVehiclePhysics(
+  v: VehicleEntity,
+  ctrl: VehicleControlInput,
+  city: CityMap,
+  dt: number,
+  events: WorldEvent[],
+): { impactSpeed: number; wreckedNow: boolean; sunkNow: boolean } {
+  if (isBoatVehicle(v.kind)) {
+    return stepBoatPhysics(v, ctrl, city, dt, events);
+  }
+  const spec = VEHICLE_SPECS[v.kind];
+  const speedBonus = ctrl.speedBonusMult ?? 1;
+  const nitroDrain = ctrl.nitroDrainMult ?? 1;
+
+  if (Math.abs(v.angularVelocity) > 0.01) {
+    v.angle += v.angularVelocity * dt;
+    v.angularVelocity *= Math.exp(-5.2 * dt);
+  } else {
+    v.angularVelocity = 0;
+  }
+
+  let sunkNow = false;
+  const water = city.getWaterInfoAt(v.x, v.y);
+
+  // Check if car just plunged into deep water (Ocean, Cypress River, Pond) or the Vault Water Fountain!
+  if (water.inWater && (water.depth >= 0.95 || water.kind === 'fountain')) {
+    if (!v.sinking) {
+      v.sinking = true;
+      v.sirenOn = false;
+      v.drifting = false;
+      v.nitro = 0;
+      sunkNow = true;
+
+      events.push({ type: 'water_splash', x: v.x, y: v.y, intensity: 1.4 });
+      events.push({ type: 'car_sunk', x: v.x, y: v.y });
+
+      if (water.kind === 'fountain') {
+        // Crashing into the prominent stone Water Fountain rim damages & disables the car!
+        events.push({
+          type: 'crash',
+          x: v.x,
+          y: v.y,
+          intensity: clamp(v.speed / 220, 0.55, 1.3),
+          carColor: v.color,
+          isBuilding: true,
+        });
+        v.vx *= 0.25;
+        v.vy *= 0.25;
+        v.health = Math.max(0, v.health - 55);
+      } else {
+        v.vx *= 0.45;
+        v.vy *= 0.45;
+      }
+
+      if (v.driver === 'traffic' || v.driver === 'police') {
+        v.driver = 'none';
+      }
+    }
+  }
+
+  if (v.sinking) {
+    // Sink smoothly beneath the surface with heavy water drag
+    const drag = Math.exp(-3.8 * dt);
+    v.vx *= drag;
+    v.vy *= drag;
+    v.speed = Math.hypot(v.vx, v.vy);
+    const maxSinkZ = water.kind === 'fountain' ? -6.5 : -20;
+    if (v.z > maxSinkZ) {
+      v.z = Math.max(maxSinkZ, v.z - 8.5 * dt);
+      if (Math.random() < 0.08) {
+        events.push({ type: 'water_splash', x: v.x, y: v.y, intensity: 0.55 });
+      }
+    } else {
+      v.wrecked = true;
+    }
+    v.x += v.vx * dt;
+    v.y += v.vy * dt;
+    return { impactSpeed: 0, wreckedNow: false, sunkNow };
+  }
+
+  // Shallow surf splash at water's edge before full submersion
+  if (water.inWater && v.speed > 45 && Math.random() < 0.09) {
+    events.push({ type: 'water_splash', x: v.x, y: v.y, intensity: 0.45 });
+  }
+
+  // Burning engine countdown: after 3.2s on fire, the car explodes in a full GTA shockwave!
+  if (v.onFire && !v.wrecked && !v.sinking) {
+    v.fireTimer = Math.max(0, (v.fireTimer ?? 3.2) - dt);
+    if (v.fireTimer <= 0) {
+      applyVehicleDamage(v, v.health + 10, events);
+      return { impactSpeed: 0, wreckedNow: true, sunkNow: false };
+    }
+  }
+
+  // Decrement shredded tire timer from 3★ spike strips
+  if (v.tiresPoppedTimer && v.tiresPoppedTimer > 0) {
+    v.tiresPoppedTimer = Math.max(0, v.tiresPoppedTimer - dt);
+  }
+
+  if (v.wrecked || v.empDisabledTimer > 0) {
+    if (v.empDisabledTimer > 0) {
+      v.empDisabledTimer = Math.max(0, v.empDisabledTimer - dt);
+    }
+    const drag = Math.exp(-(v.wrecked ? 4.2 : 3.5) * dt);
+    v.vx *= drag;
+    v.vy *= drag;
+    v.speed = Math.hypot(v.vx, v.vy);
+    v.drifting = false;
+  } else {
+    const cos = Math.cos(v.angle);
+    const sin = Math.sin(v.angle);
+
+    let forwardVel = v.vx * cos + v.vy * sin;
+    let lateralVel = -v.vx * sin + v.vy * cos;
+
+    const damagePenalty = v.health < spec.maxHealth * 0.35 ? 0.78 : 1;
+    const tirePenalty = v.tiresPoppedTimer && v.tiresPoppedTimer > 0 ? 0.62 : 1;
+    const surfPenalty = water.inWater ? 0.72 : 1;
+    const boosting = ctrl.boost && v.nitro > 4 && ctrl.throttle > 0 && tirePenalty > 0.9;
+    const maxFwd = spec.maxSpeed * speedBonus * damagePenalty * tirePenalty * surfPenalty * (boosting ? 1.32 : 1);
+
+    if (boosting) {
+      v.nitro = Math.max(0, v.nitro - 28 * nitroDrain * dt);
+    } else if (v.driver === 'player') {
+      v.nitro = Math.min(100, v.nitro + 10 * dt);
+    }
+
+    // Progressive throttle ramp & realistic torque curve (gradual buildup from standstill instead of instant launch!)
+    const targetThrottle = ctrl.throttle > 0.05 ? ctrl.throttle : 0;
+    const prevSmooth = v.throttleSmooth ?? 0;
+    const rampRate = targetThrottle > prevSmooth ? 2.5 : 5.5;
+    const throttleSmooth = prevSmooth + (targetThrottle - prevSmooth) * Math.min(1, rampRate * dt);
+    v.throttleSmooth = throttleSmooth;
+
+    if (ctrl.throttle > 0.05) {
+      const speedRatio = clamp(Math.abs(forwardVel) / Math.max(1, maxFwd), 0, 1);
+      // Grounded initial launch (0.68x torque at 0 mph), builds smoothly through mid-gears, tapers near top speed!
+      const torqueCurve = 0.68 + 0.44 * Math.sin(speedRatio * Math.PI * 0.82) * (1 - speedRatio * 0.22);
+      const effectiveThrottle = Math.max(0.42, throttleSmooth);
+      const accel =
+        spec.acceleration *
+        torqueCurve *
+        speedBonus *
+        damagePenalty *
+        surfPenalty *
+        (boosting ? 1.55 : 1);
+      forwardVel += effectiveThrottle * accel * dt;
+    } else if (ctrl.throttle < -0.05) {
+      v.throttleSmooth = 0;
+      if (forwardVel > 25) {
+        forwardVel = Math.max(0, forwardVel + ctrl.throttle * spec.brakeForce * dt);
+      } else {
+        forwardVel += ctrl.throttle * spec.acceleration * 0.58 * dt;
+      }
+    } else {
+      forwardVel *= Math.exp(-1.7 * dt);
+      if (Math.abs(forwardVel) < 4) forwardVel = 0;
+    }
+
+    if (ctrl.handbrake) {
+      forwardVel *= Math.exp(-2.8 * dt);
+    }
+
+    forwardVel = clamp(forwardVel, -spec.reverseSpeed, maxFwd);
+
+    const speedFactor = clamp(Math.abs(forwardVel) / 135, 0, 1);
+    const dirSign = forwardVel >= -5 ? 1 : -1;
+    const driftTurnBoost = ctrl.handbrake ? 1.35 : 1;
+
+    let effectiveSteer = ctrl.steer;
+    if (
+      ctrl.laneAssist &&
+      v.driver === 'player' &&
+      Math.abs(ctrl.steer) < 0.05 &&
+      !ctrl.handbrake &&
+      forwardVel > 35 &&
+      ctrl.throttle >= -0.05 &&
+      Math.abs(v.angularVelocity) < 0.5
+    ) {
+      const guide = city.getLaneGuidance(v.x, v.y, v.angle);
+      if (guide) {
+        const lookahead = Math.max(95, forwardVel * 0.68);
+        const desiredAngle = guide.laneAngle + Math.atan2(-guide.lateralError, lookahead);
+        const headingCorrection = angleDiff(v.angle, desiredAngle);
+        effectiveSteer = clamp(headingCorrection * 1.6, -0.5, 0.5);
+      }
+    }
+
+    v.steerAngle = effectiveSteer * 0.55;
+    v.angle += effectiveSteer * spec.turnRate * driftTurnBoost * speedFactor * dirSign * dt;
+
+    const poppedGripMult = v.tiresPoppedTimer && v.tiresPoppedTimer > 0 ? 0.36 : 1;
+    const activeGrip =
+      (ctrl.handbrake ? spec.driftGrip : spec.grip) * poppedGripMult * (ctrl.gripMult ?? 1);
+    lateralVel *= Math.exp(-activeGrip * dt);
+
+    const newCos = Math.cos(v.angle);
+    const newSin = Math.sin(v.angle);
+    v.vx = newCos * forwardVel - newSin * lateralVel;
+    v.vy = newSin * forwardVel + newCos * lateralVel;
+    v.speed = Math.hypot(v.vx, v.vy);
+    v.drifting = Math.abs(lateralVel) > 65 || (ctrl.handbrake && v.speed > 130);
+
+    if (v.drifting && Math.random() < 0.65) {
+      events.push({
+        type: 'skid',
+        x: v.x - newCos * (spec.length * 0.35),
+        y: v.y - newSin * (spec.length * 0.35),
+        angle: v.angle,
+        vehicleId: v.id,
+      });
+    }
+  }
+
+  v.x += v.vx * dt;
+  v.y += v.vy * dt;
+
+  const cap = getVehicleCapsule(v);
+  let dxTotal = 0;
+  let dyTotal = 0;
+  let collided = false;
+  let hitNormalX = 0;
+  let hitNormalY = 0;
+  let contactX = v.x;
+  let contactY = v.y;
+
+  for (const [cx, cy] of [
+    [cap.c2x, cap.c2y],
+    [cap.c1x, cap.c1y],
+  ]) {
+    const res = city.resolveCircleCollision(cx + dxTotal, cy + dyTotal, cap.r);
+    if (res.collided) {
+      dxTotal += res.x - (cx + dxTotal);
+      dyTotal += res.y - (cy + dyTotal);
+      collided = true;
+      hitNormalX = res.hitNormalX;
+      hitNormalY = res.hitNormalY;
+      contactX = res.x - res.hitNormalX * cap.r;
+      contactY = res.y - res.hitNormalY * cap.r;
+    }
+  }
+
+  let impactSpeed = 0;
+  let wreckedNow = false;
+
+  if (collided) {
+    v.x += dxTotal;
+    v.y += dyTotal;
+    const vn = v.vx * hitNormalX + v.vy * hitNormalY;
+    if (vn < 0) {
+      impactSpeed = -vn;
+      const fx = Math.cos(v.angle);
+      const fy = Math.sin(v.angle);
+      const glanceCross = fx * hitNormalY - fy * hitNormalX;
+
+      if (impactSpeed > 95) {
+        const bounce = clamp(0.28 + impactSpeed / 1200, 0.28, 0.52);
+        v.vx -= (1 + bounce) * vn * hitNormalX;
+        v.vy -= (1 + bounce) * vn * hitNormalY;
+        v.vx *= 0.42;
+        v.vy *= 0.42;
+        v.angularVelocity += clamp(-glanceCross * (impactSpeed / 95), -4.5, 4.5);
+        v.speed = Math.hypot(v.vx, v.vy);
+
+        const dmg = (impactSpeed - 85) * 0.24;
+        wreckedNow = applyVehicleDamage(v, dmg, events);
+        if (impactSpeed > 235 && v.driver === 'police') {
+          v.crashDazeTimer = 2.6; // Heavy high-speed wreck momentarily dazes the officer inside
+        }
+
+        events.push({
+          type: 'crash',
+          x: contactX,
+          y: contactY,
+          intensity: clamp(impactSpeed / 260, 0.45, 1.5),
+          carColor: v.color,
+          isBuilding: true,
+        });
+      } else {
+        v.vx -= 1.15 * vn * hitNormalX;
+        v.vy -= 1.15 * vn * hitNormalY;
+        v.vx *= 0.72;
+        v.vy *= 0.72;
+        v.speed = Math.hypot(v.vx, v.vy);
+      }
+    }
+  }
+
+  v.z = city.getBridgeDeckElevation(v.x, v.y);
+  return { impactSpeed, wreckedNow, sunkNow };
+}
+
+/** Resolves pairwise car-vs-car crashes using oriented capsules (prevents false opposite-lane corner clipping). */
+export function resolveVehicleCollisions(
+  vehicles: VehicleEntity[],
+  events: WorldEvent[],
+): Array<{ a: VehicleEntity; b: VehicleEntity; impact: number }> {
+  const impacts: Array<{ a: VehicleEntity; b: VehicleEntity; impact: number }> = [];
+  const capsules = vehicles.map((v) => (v.sinking ? null : getVehicleCapsule(v)));
+
+  for (let i = 0; i < vehicles.length; i++) {
+    const a = vehicles[i];
+    const ca = capsules[i];
+    if (!ca || a.sinking) continue;
+    const ma = VEHICLE_SPECS[a.kind].mass;
+
+    for (let j = i + 1; j < vehicles.length; j++) {
+      const b = vehicles[j];
+      const cb = capsules[j];
+      if (!cb || b.sinking) continue;
+      if (isBoatVehicle(a.kind) !== isBoatVehicle(b.kind)) continue;
+      if (a.driver === 'none' && a.speed < 0.5 && b.driver === 'none' && b.speed < 0.5) continue;
+
+      // Fast broad-phase check before checking 3-circle spine pairs
+      const maxSpan = VEHICLE_SPECS[a.kind].length + VEHICLE_SPECS[b.kind].length;
+      if ((b.x - a.x) ** 2 + (b.y - a.y) ** 2 > maxSpan * maxSpan) continue;
+
+      const minDist = ca.r + cb.r;
+      const minDistSq = minDist * minDist;
+      const spineA = [
+        [ca.c1x, ca.c1y],
+        [a.x, a.y],
+        [ca.c2x, ca.c2y],
+      ];
+      const spineB = [
+        [cb.c1x, cb.c1y],
+        [b.x, b.y],
+        [cb.c2x, cb.c2y],
+      ];
+
+      let bestD2 = minDistSq;
+      let bestDx = 0;
+      let bestDy = 0;
+      let hit = false;
+
+      for (const [ax, ay] of spineA) {
+        for (const [bx, by] of spineB) {
+          const dx = bx - ax;
+          const dy = by - ay;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestDx = dx;
+            bestDy = dy;
+            hit = true;
+          }
+        }
+      }
+
+      if (!hit) continue;
+
+      const cdx = b.x - a.x;
+      const cdy = b.y - a.y;
+      let nx: number;
+      let ny: number;
+      let overlap: number;
+
+      if (bestD2 < 1e-6 || bestDx * cdx + bestDy * cdy < 0) {
+        const cd = Math.hypot(cdx, cdy);
+        if (cd < 1e-4) {
+          nx = 1;
+          ny = 0;
+        } else {
+          nx = cdx / cd;
+          ny = cdy / cd;
+        }
+        overlap = Math.min(minDist, minDist + Math.sqrt(bestD2));
+      } else {
+        const d = Math.sqrt(bestD2);
+        nx = bestDx / d;
+        ny = bestDy / d;
+        overlap = minDist - d;
+      }
+      const mb = VEHICLE_SPECS[b.kind].mass;
+      const totalMass = ma + mb;
+
+      a.x -= nx * overlap * (mb / totalMass);
+      a.y -= ny * overlap * (mb / totalMass);
+      b.x += nx * overlap * (ma / totalMass);
+      b.y += ny * overlap * (ma / totalMass);
+
+      const rvx = b.vx - a.vx;
+      const rvy = b.vy - a.vy;
+      const velAlongNormal = rvx * nx + rvy * ny;
+
+      if (velAlongNormal < 0) {
+        const impact = -velAlongNormal;
+        const restitution = impact > 140 ? 0.45 : 0.25;
+        const jImp = (-(1 + restitution) * velAlongNormal) / (1 / ma + 1 / mb);
+        const ix = jImp * nx;
+        const iy = jImp * ny;
+
+        a.vx -= ix / ma;
+        a.vy -= iy / ma;
+        b.vx += ix / mb;
+        b.vy += iy / mb;
+
+        if (impact > 110) {
+          a.vx *= 0.72;
+          a.vy *= 0.72;
+          b.vx *= 0.78;
+          b.vy *= 0.78;
+
+          const crossA = Math.cos(a.angle) * ny - Math.sin(a.angle) * nx;
+          const crossB = Math.cos(b.angle) * (-ny) - Math.sin(b.angle) * (-nx);
+          const spinScale = clamp(impact / 80, 0.8, 5.2);
+          a.angularVelocity += clamp(crossA * spinScale * (mb / ma), -5.0, 5.0);
+          b.angularVelocity += clamp(crossB * spinScale * (ma / mb), -6.0, 6.0);
+
+          impacts.push({ a, b, impact });
+
+          const dmgBase = (impact - 90) * 0.22;
+          applyVehicleDamage(a, dmgBase * clamp(mb / ma, 0.55, 1.8), events);
+          applyVehicleDamage(b, dmgBase * clamp(ma / mb, 0.55, 1.8), events);
+          if (impact > 225) {
+            if (a.driver === 'police') a.crashDazeTimer = 2.4;
+            if (b.driver === 'police') b.crashDazeTimer = 2.4;
+          }
+
+          events.push({
+            type: 'crash',
+            x: (a.x + b.x) / 2,
+            y: (a.y + b.y) / 2,
+            intensity: clamp(impact / 240, 0.45, 1.5),
+            carColor: a.driver === 'player' ? b.color : a.color,
+            isBuilding: false,
+          });
+        }
+
+        a.speed = Math.hypot(a.vx, a.vy);
+        b.speed = Math.hypot(b.vx, b.vy);
+      }
+    }
+  }
+
+  return impacts;
+}
+
+/** Fast-moving vehicles (`speed > 65`) eliminate pedestrians/officers on impact with red blocks. */
+export function resolveVehicleVsNpcCollisions(
+  vehicles: VehicleEntity[],
+  npcs: NpcEntity[],
+  events: WorldEvent[],
+): PedHitResult[] {
+  const hits: PedHitResult[] = [];
+
+  for (let ni = npcs.length - 1; ni >= 0; ni--) {
+    const npc = npcs[ni];
+    if (npc.role === 'rogue_drone') continue;
+
+    for (const v of vehicles) {
+      if (v.speed < 65 || v.sinking || isBoatVehicle(v.kind) || Math.abs(npc.z - v.z) > 16) continue;
+      const hitRadius = getVehicleCollisionRadius(v) + 8;
+      const dx = npc.x - v.x;
+      const dy = npc.y - v.y;
+      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+        hits.push({ vehicle: v, x: npc.x, y: npc.y, role: npc.role });
+        events.push({
+          type: 'ped_hit',
+          x: npc.x,
+          y: npc.y,
+          vx: v.vx,
+          vy: v.vy,
+        });
+        v.vx *= 0.94;
+        v.vy *= 0.94;
+        v.speed = Math.hypot(v.vx, v.vy);
+        npcs.splice(ni, 1);
+        break;
+      }
+    }
+  }
+
+  return hits;
+}
+
+/**
+ * Moves Jon Jon on foot OR swimming in the ocean/river/pond, respecting Energy fatigue!
+ * - Low Energy (< 25) makes Jon Jon noticeably slower on foot (harder to outrun cops!).
+ * - Entering deep water automatically transitions Jon Jon into swimming so he can swim to shore.
+ */
+export function stepPlayerOnFoot(
+  player: PlayerState,
+  moveX: number,
+  moveY: number,
+  sprint: boolean,
+  aimWorldX: number,
+  aimWorldY: number,
+  lockAimFacing: boolean,
+  city: CityMap,
+  vehicles: VehicleEntity[],
+  dt: number,
+  events: WorldEvent[],
+): void {
+  const len = Math.hypot(moveX, moveY);
+  const nx = len > 1e-4 ? moveX / len : 0;
+  const ny = len > 1e-4 ? moveY / len : 0;
+
+  const water = city.getWaterInfoAt(player.x, player.y);
+  const wasSwimming = player.isSwimming;
+  const wasDry = player.z === 0 && !wasSwimming;
+  player.isSwimming = water.inWater && water.depth >= 0.95 && water.kind !== 'fountain';
+
+  if (player.isSwimming && !wasSwimming) {
+    events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 1.05 });
+  } else if (water.inWater && wasDry) {
+    events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 0.72 });
+  }
+
+  // Energy management: running & swimming gradually drain energy; calm walking/standing recovers modestly
+  const canSprint = sprint && len > 0.1 && player.energy > 0 && !player.jacking;
+  if (canSprint) {
+    player.energy = Math.max(0, player.energy - (player.isSwimming ? 7.5 : 6.5) * dt);
+  } else if (player.isSwimming && len > 0.1) {
+    player.energy = Math.max(0, player.energy - 2.5 * dt);
+  } else {
+    player.energy = Math.min(player.maxEnergy, player.energy + (len < 0.1 ? 2.2 : 0.6) * dt);
+  }
+  player.stamina = player.energy;
+
+  // Low energy (< 25) leaves Jon Jon fatigued & noticeably slower until he rests or grabs food!
+  const fatigueMult = player.energy < 25 ? 0.65 : 1.0;
+  const speedMult = (1 + player.upgrades.speedLevel * 0.08) * fatigueMult;
+
+  let baseSpeed = canSprint ? 210 : 140;
+  if (player.isSwimming) {
+    baseSpeed = canSprint ? 106 : 75;
+    player.z = -5.5;
+    if (len > 0.1 && Math.random() < 0.065) {
+      events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 0.35 });
+    }
+  } else if (water.inWater) {
+    // Wading through Vault Water Fountain or shallow surf!
+    baseSpeed *= 0.72;
+    player.z = water.kind === 'fountain' ? 1.0 : -1.0;
+    if (len > 0.1 && Math.random() < 0.075) {
+      events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 0.48 });
+    }
+  } else {
+    player.z = city.getBridgeDeckElevation(player.x, player.y);
+  }
+
+  const maxSpeed = baseSpeed * speedMult;
+  const targetVx = nx * maxSpeed;
+  const targetVy = ny * maxSpeed;
+  const accelLerp = 1 - Math.exp(-(player.isSwimming ? 7 : 15) * dt);
+  player.vx += (targetVx - player.vx) * accelLerp;
+  player.vy += (targetVy - player.vy) * accelLerp;
+
+  player.x += player.vx * dt;
+  player.y += player.vy * dt;
+
+  const aimDist = dist(player.x, player.y, aimWorldX, aimWorldY);
+  if (lockAimFacing && !player.isSwimming && aimDist > 8) {
+    player.angle = Math.atan2(aimWorldY - player.y, aimWorldX - player.x);
+  } else if (len > 0.1) {
+    const moveAngle = Math.atan2(ny, nx);
+    player.angle = lerpAngle(player.angle, moveAngle, 1 - Math.exp(-14 * dt));
+  }
+
+  const speed = Math.hypot(player.vx, player.vy);
+  if (speed > 10) {
+    player.stepPhase += speed * dt * (player.isSwimming ? 0.09 : 0.065);
+  }
+
+  const res = city.resolveCircleCollision(player.x, player.y, PLAYER_RADIUS);
+  player.x = res.x;
+  player.y = res.y;
+
+  for (const v of vehicles) {
+    if (v.sinking || Math.abs(player.z - v.z) > 16) continue;
+    const minDist = PLAYER_RADIUS + getVehicleCollisionRadius(v) * 0.85;
+    const dx = player.x - v.x;
+    const dy = player.y - v.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < minDist * minDist && d2 > 1e-5) {
+      const d = Math.sqrt(d2);
+      const push = minDist - d;
+      player.x += (dx / d) * push;
+      player.y += (dy / d) * push;
+    }
+  }
+}
+
+const PROP_RADIUS: Record<DynamicPropEntity['kind'], number> = {
+  umbrella: 14,
+  beach_chair: 12,
+  bench: 16,
+  lifeguard: 22,
+  tailgate_canopy: 22,
+  tailgate_grill_prop: 12,
+  tailgate_cooler: 10,
+  tailgate_table: 16,
+  tailgate_speaker: 11,
+  tailgate_chair: 10,
+};
+
+function randSpin(min: number, max: number): number {
+  return (Math.random() < 0.5 ? -1 : 1) * (min + Math.random() * (max - min));
+}
+
+/**
+ * Launches beach umbrellas, loungers, lifeguard stands & benches tumbling skyward when cars plow
+ * through them, then lets them arc under gravity, bounce on the sand, and settle knocked over.
+ */
+export function stepDynamicProps(
+  props: DynamicPropEntity[],
+  vehicles: VehicleEntity[],
+  player: PlayerState,
+  dt: number,
+  events: WorldEvent[],
+): void {
+  for (const prop of props) {
+    const pr = PROP_RADIUS[prop.kind];
+
+    // 1. Vehicle impacts launch props into the air
+    if (prop.z < 26 && prop.vz < 40) {
+      for (const v of vehicles) {
+        if (v.sinking || v.wrecked || v.speed <= 16) continue;
+        const hitR = getVehicleCollisionRadius(v) + pr;
+        const dx = prop.x - v.x;
+        const dy = prop.y - v.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > hitR * hitR) continue;
+
+        const d = Math.sqrt(d2) || 1;
+        const dirX = dx / d;
+        const dirY = dy / d;
+        const speedFactor = clamp(v.speed / 210, 0.45, 2.2);
+        const heavy =
+          prop.kind === 'lifeguard' ||
+          prop.kind === 'bench' ||
+          prop.kind === 'tailgate_canopy' ||
+          prop.kind === 'tailgate_table';
+        if (heavy) {
+          const push = 65 + speedFactor * 55;
+          prop.vz = 115 + speedFactor * 115;
+          prop.vx = v.vx * 0.95 + dirX * push;
+          prop.vy = v.vy * 0.95 + dirY * push;
+          prop.rotVx = randSpin(3.5, 7.5);
+          prop.rotVy = randSpin(3.5, 7.5);
+          prop.rotVz = randSpin(3.5, 7.5);
+          const drag = prop.kind === 'lifeguard' ? 0.93 : 0.96;
+          v.vx *= drag;
+          v.vy *= drag;
+        } else {
+          const push = 85 + speedFactor * 70;
+          prop.vz = 165 + speedFactor * 155;
+          prop.vx = v.vx * 1.15 + dirX * push;
+          prop.vy = v.vy * 1.15 + dirY * push;
+          prop.rotVx = randSpin(6, 13);
+          prop.rotVy = randSpin(6, 13);
+          prop.rotVz = randSpin(6, 13);
+          v.vx *= 0.985;
+          v.vy *= 0.985;
+        }
+        v.speed = Math.hypot(v.vx, v.vy);
+        prop.z = Math.max(prop.z, 3);
+        prop.knocked = true;
+        prop.settled = false;
+        prop.resetTimer = 45;
+        events.push({
+          type: 'prop_smash',
+          x: prop.x,
+          y: prop.y,
+          kind: prop.kind,
+          color: prop.color,
+          intensity: clamp(speedFactor * 0.75, 0.3, 1),
+        });
+        break;
+      }
+    }
+
+    // 2. Sprinting on foot playfully bumps light props over
+    if (
+      !player.vehicleId &&
+      !prop.knocked &&
+      (prop.kind === 'umbrella' ||
+        prop.kind === 'beach_chair' ||
+        prop.kind === 'tailgate_cooler' ||
+        prop.kind === 'tailgate_chair' ||
+        prop.kind === 'tailgate_speaker') &&
+      Math.hypot(player.vx, player.vy) > 90 &&
+      dist(player.x, player.y, prop.x, prop.y) < pr + PLAYER_RADIUS
+    ) {
+      const a = Math.atan2(prop.y - player.y, prop.x - player.x);
+      prop.vz = 75;
+      prop.vx = Math.cos(a) * 70 + player.vx * 0.4;
+      prop.vy = Math.sin(a) * 70 + player.vy * 0.4;
+      prop.rotVx = randSpin(3, 6);
+      prop.rotVz = randSpin(3, 6);
+      prop.z = 3;
+      prop.knocked = true;
+      prop.settled = false;
+      prop.resetTimer = 45;
+      events.push({ type: 'prop_smash', x: prop.x, y: prop.y, kind: prop.kind, color: prop.color, intensity: 0.3 });
+    }
+
+    // 3. Ballistic flight, tumble, bounce & settle
+    if (prop.knocked && !prop.settled) {
+      prop.vz -= 420 * dt;
+      prop.x += prop.vx * dt;
+      prop.y += prop.vy * dt;
+      prop.z += prop.vz * dt;
+      prop.rotX += prop.rotVx * dt;
+      prop.rotY += prop.rotVy * dt;
+      prop.rotZ += prop.rotVz * dt;
+
+      if (prop.z <= 2.5) {
+        prop.z = 2.5;
+        if (Math.abs(prop.vz) > 40) {
+          prop.vz = -prop.vz * 0.38;
+          prop.vx *= 0.62;
+          prop.vy *= 0.62;
+          prop.rotVx *= 0.55;
+          prop.rotVy *= 0.55;
+          prop.rotVz *= 0.55;
+        } else {
+          // Come to rest lying on its side
+          prop.z = prop.kind === 'lifeguard' || prop.kind === 'tailgate_canopy' ? 6 : 2.5;
+          prop.vx = prop.vy = prop.vz = 0;
+          prop.rotVx = prop.rotVy = prop.rotVz = 0;
+          prop.rotX = Math.PI / 2 * (prop.rotX >= 0 ? 1 : -1);
+          prop.rotZ = 0;
+          prop.settled = true;
+        }
+      }
+    }
+
+    // 4. Quietly restore knocked props once Jon Jon is far away
+    if (prop.knocked) {
+      prop.resetTimer -= dt;
+      if (prop.resetTimer <= 0 && dist(player.x, player.y, prop.homeX, prop.homeY) > 750) {
+        prop.x = prop.homeX;
+        prop.y = prop.homeY;
+        prop.z = 0;
+        prop.vx = prop.vy = prop.vz = 0;
+        prop.angle = prop.homeAngle;
+        prop.rotX = prop.rotY = prop.rotZ = 0;
+        prop.rotVx = prop.rotVy = prop.rotVz = 0;
+        prop.knocked = false;
+        prop.settled = false;
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Local SQLite save database files (per-machine campaign saves)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Logs & OS clutter
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.env
+.env.local
