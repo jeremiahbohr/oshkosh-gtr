@@ -2,7 +2,7 @@
 
 An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshkosh**, drive north on I-41 to **Lambeau North** for game-day tailgating, or fly down to **San Bohr City** on Bohr Bay.
 
-**[Play Oshkosh GTR Online](https://jeremiahbohr.github.io/oshkosh-gtr/)** *(Best on desktop with keyboard + mouse)*
+**[Play Oshkosh GTR Online](https://jeremiahbohr.github.io/oshkosh-gtr/)** *(Desktop with keyboard + mouse, or iPad in landscape with touch)*
 
 ---
 
@@ -35,6 +35,13 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 - **Live Radio:** `R` / `Shift+R` (`0` / `Shift+0` mute)
 - **Sun / Rain / Snow Weather Toggle:** `K`
 - **Command Guide & Saves:** `H` (Guide) • `ESC` (Pause & Save)
+
+### Touch (iPad)
+
+- **Move / Drive:** left-thumb joystick (it appears wherever your thumb lands in the lower-left)
+- **Look Around:** drag a finger anywhere on the 3D view
+- **Buttons (lower-right):** `ATTACK` (hold), `E` interact, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view
+- **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar
 
 ---
 

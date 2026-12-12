@@ -3312,3 +3312,215 @@ body {
   line-height: 1;
   flex-shrink: 0;
 }
+
+/* ============================================================
+ * Tablet touch controls (iPad landscape first; only in body.touch-mode)
+ * ============================================================ */
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  display: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-controls.visible {
+  display: block;
+}
+
+.touch-stick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: min(40vw, 440px);
+  height: min(58vh, 480px);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-stick-base {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 112px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  top: auto;
+  width: 128px;
+  height: 128px;
+  margin-left: -64px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 240, 255, 0.45);
+  background: radial-gradient(circle, rgba(0, 240, 255, 0.1), rgba(10, 8, 28, 0.45) 70%);
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.18);
+  opacity: 0.7;
+  transition: opacity 0.12s ease;
+}
+
+.touch-stick-base.engaged {
+  margin-top: -64px;
+  opacity: 1;
+  transition: none;
+}
+
+.touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(165, 243, 252, 0.95), rgba(0, 240, 255, 0.55));
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.55);
+}
+
+.touch-buttons {
+  position: absolute;
+  right: env(safe-area-inset-right, 0px);
+  bottom: env(safe-area-inset-bottom, 0px);
+  width: 300px;
+  height: 290px;
+}
+
+.touch-btn {
+  position: absolute;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 240, 255, 0.55);
+  background: rgba(10, 8, 28, 0.6);
+  color: #e0fbff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  padding: 0;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.18);
+}
+
+.touch-btn.pressed {
+  background: rgba(0, 240, 255, 0.35);
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.6);
+  transform: scale(0.94);
+}
+
+.touch-btn-fire {
+  right: 26px;
+  bottom: 30px;
+  width: 92px;
+  height: 92px;
+  font-size: 13px;
+  border-color: rgba(255, 46, 147, 0.75);
+  box-shadow: 0 0 20px rgba(255, 46, 147, 0.3);
+}
+
+.touch-btn-fire.pressed {
+  background: rgba(255, 46, 147, 0.4);
+  box-shadow: 0 0 26px rgba(255, 46, 147, 0.7);
+}
+
+.touch-btn-interact {
+  right: 136px;
+  bottom: 24px;
+  font-size: 22px;
+  border-color: rgba(250, 204, 21, 0.75);
+  color: #fef9c3;
+}
+
+.touch-btn-boost {
+  right: 38px;
+  bottom: 136px;
+}
+
+.touch-btn-aim,
+.touch-btn-drift {
+  right: 122px;
+  bottom: 108px;
+}
+
+.touch-controls[data-mode='foot'] .touch-btn-drift,
+.touch-controls[data-mode='vehicle'] .touch-btn-aim {
+  display: none;
+}
+
+.touch-btn-small {
+  width: 54px;
+  height: 54px;
+  font-size: 9px;
+  opacity: 0.9;
+}
+
+.touch-btn-weapon {
+  right: 212px;
+  bottom: 104px;
+}
+
+.touch-btn-camera {
+  right: 50px;
+  bottom: 220px;
+}
+
+.touch-controls[data-mode='vehicle'] .touch-btn-weapon {
+  display: none;
+}
+
+/* HUD re-layout so nothing sits under the thumbs. */
+body.touch-mode #game-canvas {
+  touch-action: none;
+}
+
+body.touch-mode .controls-bar {
+  display: none;
+}
+
+body.touch-mode #minimap-canvas {
+  bottom: 238px;
+}
+
+body.touch-mode .hud-bottom-right {
+  bottom: 300px;
+}
+
+body.touch-mode .meta-row {
+  flex-wrap: wrap;
+  max-width: calc(100vw - 320px);
+}
+
+body.touch-mode .meta-btn {
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+body.touch-mode .lane-assist-pill {
+  padding: 8px;
+  font-size: 11px;
+}
+
+body.touch-mode .interact-prompt {
+  bottom: 40px;
+  pointer-events: auto;
+  max-width: 34vw;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Short landscape tablets / large phones: shrink the cluster a little. */
+@media (max-height: 640px) {
+  body.touch-mode #minimap-canvas {
+    width: 138px;
+    height: 111px;
+    bottom: 205px;
+  }
+  body.touch-mode .hud-bottom-right {
+    bottom: 250px;
+  }
+  .touch-buttons {
+    transform: scale(0.85);
+    transform-origin: bottom right;
+  }
+}
