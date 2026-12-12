@@ -8,9 +8,9 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 
 ## World Highlights
 
-- **Oshkosh, WI:** Drive across downtown Main Street, check out the **EAA Grounds** aircraft ramp, raise/cruise under the **Fox River Drawbridge** (with underwater fish murals under every river bridge!), launch boats from the **Oshkosh Marina** across Lake Winnebago and Lake Butte des Morts, deliver hot pizzas near campus, browse **Bullseye**, hit the South Retail corridor, or sit down for a **Friday Fish Fry at Deb's Spare Time**.
-- **Lambeau North:** Head up North Jackson to packed parking rows, RVs, free brats on Gordy's grill, cornhole courts, loud tailgaters wearing cheeseheads, custom stadium visuals, and **one lone Cybertruck**.
-- **San Bohr City:** Cruise coastal Ocean Strip, dodge five levels of police heat, raid the 3-Story Parking Garage, buy up businesses for passive daily income, hit the Boardwalk Neon Arcade, and tackle the multi-act story campaign from your **`[P]` Phone**.
+- **Oshkosh, WI:** Drive across downtown Main Street, check out the **EAA Grounds** aircraft ramp, raise/cruise under the **Fox River Drawbridge**, launch boats from the **Oshkosh Marina** across Lake Winnebago and Lake Butte des Morts, deliver hot pizzas near campus, or sit down for a **Friday Fish Fry**.
+- **Lambeau North:** Head up North Jackson to packed parking rows, RVs, free brats on Gordy's grill, cornhole courts, and loud tailgaters wearing cheeseheads.
+- **San Bohr City:** Cruise coastal Ocean Strip, dodge five levels of police heat, raid the 3-Story Parking Garage, buy up businesses for passive daily income, hit the Boardwalk Neon Arcade, and tackle the multi-act story campaign.
 
 ---
 
