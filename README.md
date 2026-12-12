@@ -43,6 +43,17 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 - **Buttons (lower-right):** `ATTACK` (hold), `E` interact, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view
 - **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar
 
+### Game Controller (Xbox / PlayStation style)
+
+Plug in a controller and press any button to wake it up.
+
+- **Move / Steer:** left stick • **Look Around:** right stick • **Camera View:** click right stick
+- **On Foot:** `RT` attack • `LT` aim • `A` / `✕` sprint (or click left stick)
+- **Driving:** `RT` gas • `LT` brake / reverse • `A` / `✕` nitro • `B` / `◯` drift • `X` / `▢` fire
+- **Enter / Exit / Interact:** `Y` / `△` • **Weapons:** `LB` / `RB`
+- **Pause & Save:** `Start` / `Options` • **Map:** `Back` / `Share` • **D-pad:** up phone, down lane assist, left / right radio
+- **Menus:** d-pad or left stick to move, `A` / `✕` to pick, `B` / `◯` to close
+
 ---
 
 ## Run Locally

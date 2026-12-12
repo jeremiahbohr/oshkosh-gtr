@@ -18,6 +18,7 @@ import { AssetRegistry } from './render/AssetRegistry';
 import { ThirdPersonCamera } from './render/ThirdPersonCamera';
 import { ThreeRenderer } from './render/ThreeRenderer';
 import type { CityId, InputState, MissionId } from './shared/types';
+import { GamepadControls, type GamepadMenuContext } from './ui/GamepadControls';
 import { HudController } from './ui/HudController';
 import { TouchControls } from './ui/TouchControls';
 import { WelcomeScreen } from './ui/WelcomeScreen';
@@ -106,9 +107,61 @@ const touch = new TouchControls(canvas, {
   onCycleCamera: () => cycleCameraView(),
 });
 
-/** Over-the-shoulder aim: right mouse held, or the touch AIM toggle. */
+function cycleRadio(delta: number): void {
+  const station = audio.cycleRadio(delta);
+  hud.setRadioStatus(station.name, audio.isMuted());
+  hud.pushToast(`RADIO: ${station.name}`, 'neon', 1800);
+}
+
+// Game controller (Gamepad API). Feeds the same input path as keys, mouse and touch.
+const gamepad = new GamepadControls({
+  onLook: (dx, dy) => {
+    camera.addLookDelta(dx, dy);
+    aimMode = 'rotation';
+  },
+  onInteract: () => {
+    pendingInteract = true;
+  },
+  onCycleWeapon: (delta) => {
+    pendingWeaponCycle += delta;
+  },
+  onCycleCamera: () => cycleCameraView(),
+  onPause: () => togglePauseMenu(),
+  onMap: () => toggleMapMenu(),
+  onPhone: () => togglePhoneMenu(),
+  onRadio: (delta) => cycleRadio(delta),
+  onLaneAssist: () => toggleLaneAssist(),
+  onConnected: () => hud.pushToast('CONTROLLER CONNECTED', 'neon', 2200),
+  onDisconnected: () => hud.pushToast('CONTROLLER DISCONNECTED', 'alert', 2200),
+});
+
+/** What the controller should drive while a menu or the title screen is open. */
+function gamepadMenuContext(): GamepadMenuContext | null {
+  if (hud.isModalOpen()) {
+    const host = hudRoot.querySelector<HTMLElement>('#hud-modal-host');
+    if (!host) return null;
+    const mode = hud.getModalMode();
+    return {
+      container: host,
+      minigame: mode === 'arcade' || mode === 'cornhole',
+      onBack: () => togglePauseMenu(),
+    };
+  }
+  if (welcome.isOpen()) {
+    const root = document.getElementById('welcome-screen-root');
+    if (!root) return null;
+    return {
+      container: root,
+      minigame: false,
+      onBack: () => root.querySelector<HTMLElement>('#welcome-load-back, #creator-back')?.click(),
+    };
+  }
+  return null;
+}
+
+/** Over-the-shoulder aim: right mouse held, the touch AIM toggle, or the controller's left trigger. */
 function isAimHeld(): boolean {
-  return mouseRightDown || touch.isAiming();
+  return mouseRightDown || touch.isAiming() || gamepad.aim;
 }
 let renderer: ThreeRenderer | null = null;
 let lastRenderedCityId: CityId = world.city.cityId;
@@ -526,9 +579,7 @@ window.addEventListener('keydown', (e) => {
     (code === 'KeyR' || code === 'BracketRight' || code === 'BracketLeft')
   ) {
     const delta = code === 'BracketLeft' || (code === 'KeyR' && e.shiftKey) ? -1 : 1;
-    const station = audio.cycleRadio(delta);
-    hud.setRadioStatus(station.name, audio.isMuted());
-    hud.pushToast(`RADIO: ${station.name}`, 'neon', 1800);
+    cycleRadio(delta);
     return;
   }
 
@@ -676,7 +727,13 @@ function buildInputSnapshot(): InputState {
 
   let aimWorld: { x: number; y: number; aimZone: 'upper' | 'lower' };
   // Touch play aims at the screen centre (with the same aim assist as pointer-lock).
-  if (inVehicle || aiming || touch.active || document.pointerLockElement === canvas) {
+  if (
+    inVehicle ||
+    aiming ||
+    touch.active ||
+    gamepad.active ||
+    document.pointerLockElement === canvas
+  ) {
     aimWorld = camera.getScreenAimWorldPoint(
       w * 0.5,
       h * 0.5,
@@ -708,10 +765,18 @@ function buildInputSnapshot(): InputState {
   // The touch stick adds into the same axes, so keys and stick behave identically.
   const clampAxis = (v: number): number => Math.max(-1, Math.min(1, v));
   const rawRight = clampAxis(
-    (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) + touch.stickX,
+    (keys.has('ArrowRight') ? 1 : 0) -
+      (keys.has('ArrowLeft') ? 1 : 0) +
+      touch.stickX +
+      gamepad.moveX,
   );
   const rawForward = clampAxis(
-    (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) - touch.stickY,
+    (keys.has('ArrowUp') ? 1 : 0) -
+      (keys.has('ArrowDown') ? 1 : 0) -
+      touch.stickY -
+      gamepad.moveY +
+      gamepad.throttle -
+      gamepad.brake,
   );
 
   let moveX: number;
@@ -737,9 +802,9 @@ function buildInputSnapshot(): InputState {
   const input: InputState = {
     moveX,
     moveY,
-    handbrake: keys.has('Space') || touch.handbrake,
-    boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost,
-    fire: mouseLeftDown || keys.has('KeyJ') || touch.fire,
+    handbrake: keys.has('Space') || touch.handbrake || gamepad.handbrake,
+    boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || gamepad.boost,
+    fire: mouseLeftDown || keys.has('KeyJ') || touch.fire || gamepad.fire,
     isAiming: aiming,
     interactPressed: pendingInteract,
     aimWorldX: aimWorld.x,
@@ -769,6 +834,8 @@ function frame(now: number): void {
     requestAnimationFrame(frame);
     return;
   }
+
+  gamepad.poll(frameDt, Boolean(world.state.player.vehicleId), gamepadMenuContext());
 
   // Left-hand 360° keyboard camera orbit (A / D or Q / C) and pitch tilt (W / S) — no mouse required!
   if (!world.state.paused) {
@@ -834,7 +901,7 @@ function frame(now: number): void {
   const speed = activeCar ? activeCar.speed : Math.hypot(p.vx, p.vy);
   const boosting =
     Boolean(activeCar) &&
-    (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost) &&
+    (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || gamepad.boost) &&
     (activeCar?.nitro ?? 0) > 4;
 
   const welcomeMode = welcome.getMode();
@@ -885,7 +952,7 @@ function frame(now: number): void {
 
   let crosshairPos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5, visible: showCrosshair };
   if (showCrosshair) {
-    if (aimHeld || touch.active || document.pointerLockElement === canvas) {
+    if (aimHeld || touch.active || gamepad.active || document.pointerLockElement === canvas) {
       crosshairPos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5, visible: true };
     } else if (aimMode === 'mouse') {
       crosshairPos = { x: mouseScreenX, y: mouseScreenY, visible: true };
