@@ -19,6 +19,7 @@ import { ThirdPersonCamera } from './render/ThirdPersonCamera';
 import { ThreeRenderer } from './render/ThreeRenderer';
 import type { CityId, InputState, MissionId } from './shared/types';
 import { HudController } from './ui/HudController';
+import { TouchControls } from './ui/TouchControls';
 import { WelcomeScreen } from './ui/WelcomeScreen';
 
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -75,6 +76,40 @@ function toggleLaneAssist(): void {
 }
 
 const camera = new ThirdPersonCamera(window.innerWidth / Math.max(1, window.innerHeight));
+
+function cycleCameraView(): void {
+  const mode = camera.cycleViewMode();
+  const inCar = Boolean(world.state.player.vehicleId);
+  const label =
+    mode === 'first_person'
+      ? inCar
+        ? 'CAMERA: HOOD CAM [V]'
+        : 'CAMERA: FIRST-PERSON [V]'
+      : mode === 'close'
+        ? 'CAMERA: CLOSE ACTION CAM [V]'
+        : 'CAMERA: THIRD-PERSON CHASE [V]';
+  hud.pushToast(label, 'neon', 2000);
+}
+
+// Tablet touch controls (virtual stick + buttons + drag-to-look). Hidden unless played by touch.
+const touch = new TouchControls(canvas, {
+  onLook: (dx, dy) => {
+    camera.addLookDelta(dx, dy);
+    aimMode = 'rotation';
+  },
+  onInteract: () => {
+    pendingInteract = true;
+  },
+  onCycleWeapon: () => {
+    pendingWeaponCycle += 1;
+  },
+  onCycleCamera: () => cycleCameraView(),
+});
+
+/** Over-the-shoulder aim: right mouse held, or the touch AIM toggle. */
+function isAimHeld(): boolean {
+  return mouseRightDown || touch.isAiming();
+}
 let renderer: ThreeRenderer | null = null;
 let lastRenderedCityId: CityId = world.city.cityId;
 let isCityLoading = false;
@@ -94,6 +129,7 @@ function beginCityTransition(city: typeof world.city): void {
   mouseLeftDown = false;
   mouseRightDown = false;
   pendingInteract = false;
+  touch.reset();
 
   const r = renderer;
   requestAnimationFrame(() => {
@@ -521,19 +557,7 @@ window.addEventListener('keydown', (e) => {
   } else if (code === 'KeyL') {
     if (!keys.has(code)) toggleLaneAssist();
   } else if (code === 'KeyV') {
-    if (!keys.has(code)) {
-      const mode = camera.cycleViewMode();
-      const inCar = Boolean(world.state.player.vehicleId);
-      const label =
-        mode === 'first_person'
-          ? inCar
-            ? 'CAMERA: HOOD CAM [V]'
-            : 'CAMERA: FIRST-PERSON [V]'
-          : mode === 'close'
-            ? 'CAMERA: CLOSE ACTION CAM [V]'
-            : 'CAMERA: THIRD-PERSON CHASE [V]';
-      hud.pushToast(label, 'neon', 2000);
-    }
+    if (!keys.has(code)) cycleCameraView();
   } else if (code === 'Digit1') pendingWeaponSlot = 1;
   else if (code === 'Digit2') pendingWeaponSlot = 2;
   else if (code === 'Digit3') pendingWeaponSlot = 3;
@@ -648,9 +672,11 @@ function buildInputSnapshot(): InputState {
   const inVehicle = Boolean(p.vehicleId);
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const aiming = isAimHeld();
 
   let aimWorld: { x: number; y: number; aimZone: 'upper' | 'lower' };
-  if (inVehicle || mouseRightDown || document.pointerLockElement === canvas) {
+  // Touch play aims at the screen centre (with the same aim assist as pointer-lock).
+  if (inVehicle || aiming || touch.active || document.pointerLockElement === canvas) {
     aimWorld = camera.getScreenAimWorldPoint(
       w * 0.5,
       h * 0.5,
@@ -679,8 +705,14 @@ function buildInputSnapshot(): InputState {
   }
 
   // Right hand (Arrow keys) moves Jon Jon & drives cars; left hand (A/D/W/S) rotates 3D camera!
-  const rawRight = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-  const rawForward = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+  // The touch stick adds into the same axes, so keys and stick behave identically.
+  const clampAxis = (v: number): number => Math.max(-1, Math.min(1, v));
+  const rawRight = clampAxis(
+    (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) + touch.stickX,
+  );
+  const rawForward = clampAxis(
+    (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0) - touch.stickY,
+  );
 
   let moveX: number;
   let moveY: number;
@@ -705,10 +737,10 @@ function buildInputSnapshot(): InputState {
   const input: InputState = {
     moveX,
     moveY,
-    handbrake: keys.has('Space'),
-    boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    fire: mouseLeftDown || keys.has('KeyJ'),
-    isAiming: mouseRightDown,
+    handbrake: keys.has('Space') || touch.handbrake,
+    boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost,
+    fire: mouseLeftDown || keys.has('KeyJ') || touch.fire,
+    isAiming: aiming,
     interactPressed: pendingInteract,
     aimWorldX: aimWorld.x,
     aimWorldY: aimWorld.y,
@@ -727,6 +759,11 @@ function frame(now: number): void {
   if (!renderer) return;
   const frameDt = Math.min((now - lastFrameTime) / 1000, 0.1);
   lastFrameTime = now;
+
+  touch.setInVehicle(Boolean(world.state.player.vehicleId));
+  touch.setVisible(
+    !isCityLoading && !welcome.isOpen() && !hud.isModalOpen() && !world.state.paused,
+  );
 
   if (isCityLoading) {
     requestAnimationFrame(frame);
@@ -797,7 +834,7 @@ function frame(now: number): void {
   const speed = activeCar ? activeCar.speed : Math.hypot(p.vx, p.vy);
   const boosting =
     Boolean(activeCar) &&
-    (keys.has('ShiftLeft') || keys.has('ShiftRight')) &&
+    (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost) &&
     (activeCar?.nitro ?? 0) > 4;
 
   const welcomeMode = welcome.getMode();
@@ -829,7 +866,7 @@ function frame(now: number): void {
     speed,
     Boolean(activeCar),
     boosting,
-    mouseRightDown,
+    isAimHeld(),
     world.city,
     frameDt,
     world.state.interior,
@@ -837,17 +874,18 @@ function frame(now: number): void {
     activeCar?.kind ?? null,
   );
   audio.step(frameDt, world.state, true, renderer.getRainBlend());
-  renderer.render(world.state, world.city, camera, frameDt, mouseRightDown);
+  const aimHeld = isAimHeld();
+  renderer.render(world.state, world.city, camera, frameDt, aimHeld);
 
   // Compute exact 60Hz crosshair screen coordinates (tracks mouse OR Jon Jon's keyboard rotation!)
   const hasRangedWeapon =
     !activeCar && p.activeWeapon !== 'fists' && p.activeWeapon !== 'stun_baton';
-  const showCrosshair = !hud.isModalOpen() && (hasRangedWeapon || (mouseRightDown && !activeCar));
+  const showCrosshair = !hud.isModalOpen() && (hasRangedWeapon || (aimHeld && !activeCar));
   canvas.classList.toggle('custom-reticle', showCrosshair);
 
   let crosshairPos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5, visible: showCrosshair };
   if (showCrosshair) {
-    if (mouseRightDown || document.pointerLockElement === canvas) {
+    if (aimHeld || touch.active || document.pointerLockElement === canvas) {
       crosshairPos = { x: window.innerWidth * 0.5, y: window.innerHeight * 0.5, visible: true };
     } else if (aimMode === 'mouse') {
       crosshairPos = { x: mouseScreenX, y: mouseScreenY, visible: true };
@@ -866,7 +904,7 @@ function frame(now: number): void {
       };
     }
   }
-  hud.update(world.state, mouseRightDown, crosshairPos, (wx, wy, wz) =>
+  hud.update(world.state, aimHeld, crosshairPos, (wx, wy, wz) =>
     camera.projectWorldToScreen(wx, wy, wz, window.innerWidth, window.innerHeight),
   );
 
@@ -931,15 +969,28 @@ async function boot(): Promise<void> {
   hud.setBackendStatus(backend);
   await welcome.openTitle();
 
-  if (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768) {
+  // Tapping the on-screen "[E] ..." prompt also interacts (it is only tappable in touch mode).
+  hudRoot.querySelector('#hud-interact')?.addEventListener('click', () => {
+    if (!welcome.isOpen() && !hud.isModalOpen()) pendingInteract = true;
+  });
+
+  const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+  if (isTouchDevice || window.innerWidth < 768) {
     const notice = document.createElement('div');
     notice.className = 'mobile-controls-banner';
+    const smallScreen = Math.min(window.innerWidth, window.innerHeight) < 600;
+    const message = !isTouchDevice
+      ? 'Best experienced on a desktop browser with keyboard + mouse controls.'
+      : smallScreen
+        ? 'Touch controls are on. A tablet in landscape works best.'
+        : 'Touch controls: left thumb moves, drag the view to look, buttons on the right act.';
     notice.innerHTML = `
-      <span>Best experienced on a desktop browser with keyboard + mouse controls.</span>
+      <span>${message}</span>
       <button type="button" class="mobile-controls-close" aria-label="Dismiss notice">✕</button>
     `;
     notice.querySelector('.mobile-controls-close')?.addEventListener('click', () => notice.remove());
     document.body.appendChild(notice);
+    if (isTouchDevice) setTimeout(() => notice.remove(), 15_000);
   }
 
   splash.classList.add('fade-out');
