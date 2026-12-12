@@ -3524,3 +3524,10 @@ body.touch-mode .interact-prompt {
     transform-origin: bottom right;
   }
 }
+
+/* Game controller menu highlight */
+.gamepad-focus {
+  outline: 3px solid var(--neon-cyan) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.6) !important;
+}
