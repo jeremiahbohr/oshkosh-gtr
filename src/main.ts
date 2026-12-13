@@ -105,6 +105,7 @@ const touch = new TouchControls(canvas, {
     pendingWeaponCycle += 1;
   },
   onCycleCamera: () => cycleCameraView(),
+  onToggleMap: () => toggleMapMenu(),
 });
 
 function cycleRadio(delta: number): void {

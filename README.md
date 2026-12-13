@@ -40,7 +40,7 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 
 - **Move / Drive:** left-thumb joystick (it appears wherever your thumb lands in the lower-left)
 - **Look Around:** drag a finger anywhere on the 3D view
-- **Buttons (lower-right):** `ATTACK` (hold), `E` interact, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view
+- **Buttons (lower-right):** `ATTACK` (hold), `USE` to interact or enter vehicles, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view, `MAP` city map
 - **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar
 
 ### Game Controller (Xbox / PlayStation style)

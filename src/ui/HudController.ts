@@ -756,6 +756,10 @@ export class HudController {
       promptText = '[E] Rob Pedestrian';
     }
     if (promptText && !this.isModalOpen()) {
+      // Touch players press the on-screen USE button, so name it in place of the E key.
+      if (document.body.classList.contains('touch-mode')) {
+        promptText = promptText.replace('[E]', '[USE]');
+      }
       this.interactPromptEl.textContent = promptText;
       this.interactPromptEl.style.display = 'block';
     } else {
