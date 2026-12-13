@@ -2,7 +2,7 @@
  * On-screen touch controls for tablets (designed for iPad in landscape).
  *
  * - Left thumb: floating virtual joystick (same axes as the arrow keys).
- * - Right thumb: action buttons (attack, interact, sprint/nitro, drift, aim, weapon, camera).
+ * - Right thumb: action buttons (attack, use, sprint/nitro, drift, aim, weapon, camera, map).
  * - Any other finger dragged across the 3D view turns the camera (same path as mouse-look).
  *
  * The controls only appear once the device is used with touch, and they hide again as soon as a
@@ -14,10 +14,11 @@ export interface TouchControlsCallbacks {
   onInteract(): void;
   onCycleWeapon(): void;
   onCycleCamera(): void;
+  onToggleMap(): void;
 }
 
 type HoldAction = 'fire' | 'boost' | 'handbrake';
-type TapAction = 'interact' | 'weapon' | 'camera' | 'aim';
+type TapAction = 'interact' | 'weapon' | 'camera' | 'aim' | 'map';
 
 const STICK_RADIUS = 62;
 const STICK_DEADZONE = 0.14;
@@ -64,12 +65,13 @@ export class TouchControls {
       </div>
       <div class="touch-buttons">
         <button type="button" class="touch-btn touch-btn-fire" data-hold="fire">ATTACK</button>
-        <button type="button" class="touch-btn touch-btn-interact" data-tap="interact">E</button>
+        <button type="button" class="touch-btn touch-btn-interact" data-tap="interact">USE</button>
         <button type="button" class="touch-btn touch-btn-boost" data-hold="boost">SPRINT</button>
         <button type="button" class="touch-btn touch-btn-aim" data-tap="aim">AIM</button>
         <button type="button" class="touch-btn touch-btn-drift" data-hold="handbrake">DRIFT</button>
         <button type="button" class="touch-btn touch-btn-small touch-btn-weapon" data-tap="weapon">WEAPON</button>
         <button type="button" class="touch-btn touch-btn-small touch-btn-camera" data-tap="camera">CAM</button>
+        <button type="button" class="touch-btn touch-btn-small touch-btn-map" data-tap="map">MAP</button>
       </div>
     `;
     document.body.appendChild(this.root);
@@ -280,6 +282,7 @@ export class TouchControls {
     else if (action === 'weapon') this.callbacks.onCycleWeapon();
     else if (action === 'camera') this.callbacks.onCycleCamera();
     else if (action === 'aim') this.setAim(!this.aimToggled);
+    else if (action === 'map') this.callbacks.onToggleMap();
   }
 
   private setAim(on: boolean): void {
