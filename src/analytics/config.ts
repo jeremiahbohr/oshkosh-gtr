@@ -8,4 +8,4 @@
  *
  * Nothing is ever counted while running locally (npm run dev / localhost).
  */
-export const GOATCOUNTER_CODE = '';
+export const GOATCOUNTER_CODE = 'jbohr2';
