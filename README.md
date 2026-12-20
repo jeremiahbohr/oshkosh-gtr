@@ -37,12 +37,13 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 - **Sun / Rain / Snow Weather Toggle:** `K`
 - **Command Guide & Saves:** `H` (Guide) • `ESC` (Pause & Save)
 
-### Touch (iPad)
+### Touch (iPad and phones)
 
 - **Move / Drive:** left-thumb joystick (it appears wherever your thumb lands in the lower-left)
 - **Look Around:** drag a finger anywhere on the 3D view
 - **Buttons (lower-right):** `ATTACK` (hold), `USE` to interact or enter vehicles, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view, `MAP` city map
-- **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar
+- **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar (icons only on phones)
+- **Clear the screen:** tap `HIDE` in the top-right corner to hide everything except the touch controls; tap `HUD` to bring it back
 
 ### Game Controller (Xbox / PlayStation style)
 
