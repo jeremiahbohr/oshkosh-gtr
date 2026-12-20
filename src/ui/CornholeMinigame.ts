@@ -12,6 +12,8 @@ import type { ArcadeRoundResult } from './ArcadeMinigames';
 export interface CornholeCallbacks {
   onPayEntry: (cost: number) => { ok: boolean; message: string };
   onMatchComplete: (result: ArcadeRoundResult) => void;
+  /** A match (paid or free practice) has started. */
+  onMatchStart?: () => void;
   onStatusChange?: (statusText: string) => void;
 }
 
@@ -144,6 +146,7 @@ export class CornholeGameController {
     this.aiScore = 0;
     this.frameNum = 1;
     this.setupFrame('player');
+    this.cb.onMatchStart?.();
     this.cb.onStatusChange?.(
       this.wagerActive
         ? 'TAILGATE MATCH ($20 STAKE → WIN $65): Use [←/→] to Aim, Hold & Release [SPACE] to Toss!'

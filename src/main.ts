@@ -10,6 +10,7 @@
  * - WelcomeScreen (GTA Title Screen, Save-Slot Launcher & Live 3D Avatar Creator)
  */
 
+import { GameAnalytics } from './analytics/Analytics';
 import { SynthAudio } from './audio/SynthAudio';
 import { CITY_META, DEFAULT_STARTING_CITY } from './engine/Catalog';
 import { WorldSimulation } from './engine/WorldSimulation';
@@ -30,6 +31,8 @@ const hudRoot = document.getElementById('hud-root') as HTMLElement;
 const audio = new SynthAudio();
 const saveClient = new SaveClient();
 const assets = new AssetRegistry();
+// Anonymous gameplay counts (GoatCounter). Off until a site code is set in src/analytics/config.ts.
+const analytics = new GameAnalytics();
 
 const keys = new Set<string>();
 let mouseLeftDown = false;
@@ -46,6 +49,7 @@ let aimMode: 'mouse' | 'rotation' = 'rotation';
 const world = new WorldSimulation(
   {
     onOpenPoiModal: (poi) => {
+      analytics.visit(poi.kind);
       world.state.paused = true;
       if (document.pointerLockElement) document.exitPointerLock?.();
       void hud.openPoiModal(poi, world.state);
@@ -119,6 +123,7 @@ const gamepad = new GamepadControls({
   onLook: (dx, dy) => {
     camera.addLookDelta(dx, dy);
     aimMode = 'rotation';
+    analytics.noteInput();
   },
   onInteract: () => {
     pendingInteract = true;
@@ -132,7 +137,10 @@ const gamepad = new GamepadControls({
   onPhone: () => togglePhoneMenu(),
   onRadio: (delta) => cycleRadio(delta),
   onLaneAssist: () => toggleLaneAssist(),
-  onConnected: () => hud.pushToast('CONTROLLER CONNECTED', 'neon', 2200),
+  onConnected: () => {
+    analytics.noteInput('controller');
+    hud.pushToast('CONTROLLER CONNECTED', 'neon', 2200);
+  },
   onDisconnected: () => hud.pushToast('CONTROLLER DISCONNECTED', 'alert', 2200),
 });
 
@@ -250,13 +258,16 @@ const hud = new HudController(hudRoot, {
       audio.playEvents(uiEvents);
     }
     if (res.ok) {
+      analytics.mission(missionId, 'start');
       hud.closeModal();
       world.state.paused = false;
     }
     return res;
   },
   onAbortMission: () => {
+    const abortingId = world.state.activeMission?.id ?? null;
     const res = world.abortActiveMission();
+    if (res.ok && abortingId) analytics.mission(abortingId, 'abort');
     const uiEvents = world.drainUiEvents();
     if (uiEvents.length > 0) {
       hud.ingestEvents(uiEvents);
@@ -277,11 +288,14 @@ const hud = new HudController(hudRoot, {
     const res = world.completeArcadeMinigame(result);
     const uiEvents = world.drainUiEvents();
     if (uiEvents.length > 0) {
+      analytics.ingest(uiEvents);
       hud.ingestEvents(uiEvents);
       audio.playEvents(uiEvents);
     }
     return res;
   },
+  onMinigameStart: (game) => analytics.minigameStart(game),
+  onMinigameEnd: (game, won) => analytics.minigameEnd(game, won),
   onCycleRadio: () => {
     const station = audio.cycleRadio();
     hud.setRadioStatus(station.name, audio.isMuted());
@@ -363,6 +377,7 @@ const welcome = new WelcomeScreen(document.body, {
       renderer?.loadCity(world.city);
       lastRenderedCityId = world.city.cityId;
       world.state.paused = false;
+      analytics.startGame('saved-game');
       camera.snapBehind(world.state.player.x, world.state.player.y, world.state.player.angle);
       hud.pushToast(
         `WELCOME BACK TO ${CITY_META[world.city.cityId].name}, ${world.state.player.name.toUpperCase()}!`,
@@ -378,6 +393,7 @@ const welcome = new WelcomeScreen(document.body, {
       renderer?.loadCity(world.city);
       lastRenderedCityId = world.city.cityId;
       world.state.paused = false;
+      analytics.startGame('saved-game');
       camera.snapBehind(world.state.player.x, world.state.player.y, world.state.player.angle);
       hud.pushToast(
         `LOADED ${world.state.player.name.toUpperCase()} — ${snap.slotName.toUpperCase()}`,
@@ -393,6 +409,7 @@ const welcome = new WelcomeScreen(document.body, {
     const res = await applyImportedSaveFile(rawJson);
     if (res.ok) {
       world.state.paused = false;
+      analytics.startGame('saved-game');
     }
     return res;
   },
@@ -412,6 +429,7 @@ const welcome = new WelcomeScreen(document.body, {
   },
   onStartNewGame: (name, avatar, cityId) => {
     world.resetNewGame({ name, avatar, cityId });
+    analytics.startGame('new-game', cityId);
     renderer?.loadCity(world.city);
     lastRenderedCityId = world.city.cityId;
     world.state.paused = false;
@@ -837,6 +855,23 @@ function frame(now: number): void {
   }
 
   gamepad.poll(frameDt, Boolean(world.state.player.vehicleId), gamepadMenuContext());
+  if (
+    gamepad.moveX !== 0 ||
+    gamepad.moveY !== 0 ||
+    gamepad.throttle > 0 ||
+    gamepad.brake > 0 ||
+    gamepad.fire ||
+    gamepad.boost
+  ) {
+    analytics.noteInput();
+  }
+  const modalMode = hud.getModalMode();
+  analytics.tick(frameDt, {
+    playing: !welcome.isOpen(),
+    cityId: world.city.cityId,
+    interior: world.state.interior,
+    minigameOpen: hud.isModalOpen() && (modalMode === 'arcade' || modalMode === 'cornhole'),
+  });
 
   // Left-hand 360° keyboard camera orbit (A / D or Q / C) and pitch tilt (W / S) — no mouse required!
   if (!world.state.paused) {
@@ -873,6 +908,7 @@ function frame(now: number): void {
     accumulator += frameDt;
     while (accumulator >= FIXED_DT) {
       const events = world.step(FIXED_DT, buildInputSnapshot());
+      analytics.ingest(events);
       renderer.ingestEvents(events, camera);
       hud.ingestEvents(events);
       audio.playEvents(events);
