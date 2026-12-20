@@ -50,6 +50,7 @@ import {
   type ArcadeRoundResult,
 } from './ArcadeMinigames';
 import { CornholeGameController } from './CornholeMinigame';
+import { bindTap } from './tap';
 
 function escapeHtml(text: string): string {
   return text
@@ -136,6 +137,24 @@ interface WorldCashPop {
   durationMs: number;
 }
 
+const HUD_MIN_KEY = 'oshkosh_gtr_hud_minimized';
+
+function readHudMinimized(): boolean {
+  try {
+    return localStorage.getItem(HUD_MIN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeHudMinimized(minimized: boolean): void {
+  try {
+    localStorage.setItem(HUD_MIN_KEY, minimized ? '1' : '0');
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 export class HudController {
   private readonly root: HTMLElement;
   private readonly actions: HudActions;
@@ -179,6 +198,8 @@ export class HudController {
   private interactPromptEl!: HTMLElement;
   private crosshairEl!: HTMLElement;
   private modalHostEl!: HTMLElement;
+  private hudToggleBtn!: HTMLButtonElement;
+  private hudMinimized = false;
   private bustedOverlayEl!: HTMLElement;
   private bustedCurtainEl!: HTMLElement;
   private bustedBannerEl!: HTMLElement;
@@ -221,8 +242,18 @@ export class HudController {
   setRadioStatus(name: string, muted: boolean): void {
     this.radioName = name;
     this.muted = muted;
-    this.radioBtn.textContent = `♪ ${name}`;
+    const radioLabel = this.radioBtn.querySelector('#hud-radio-label');
+    if (radioLabel) radioLabel.textContent = name;
+    else this.radioBtn.textContent = `♪ ${name}`;
     this.muteBtn.textContent = muted ? '🔇' : '🔊';
+  }
+
+  /** Touch only: hides every HUD panel except the touch controls (and short-lived toasts). */
+  private applyHudMinimized(minimized: boolean): void {
+    this.hudMinimized = minimized;
+    document.body.classList.toggle('hud-min', minimized);
+    this.hudToggleBtn.textContent = minimized ? 'HUD' : 'HIDE';
+    this.hudToggleBtn.setAttribute('aria-pressed', minimized ? 'true' : 'false');
   }
 
   setHudVisible(visible: boolean): void {
@@ -441,6 +472,7 @@ export class HudController {
     this.modalMode = 'none';
     this.modalFeedback = '';
     this.modalHostEl.innerHTML = '';
+    document.body.classList.remove('hud-modal-open');
   }
 
   isModalOpen(): boolean {
@@ -802,12 +834,12 @@ export class HudController {
         <div class="hud-card meta-row">
           <span id="hud-clock">20:30</span>
           <span>•</span>
-          <button class="meta-btn" id="hud-radio-btn">♪ LIVE RADIO</button>
+          <button class="meta-btn" id="hud-radio-btn" aria-label="Radio">♪ <span class="meta-label" id="hud-radio-label">LIVE RADIO</span></button>
           <button class="meta-btn" id="hud-mute-btn">🔊</button>
-          <button class="meta-btn" id="hud-phone-btn">📱 PHONE [P]</button>
-          <button class="meta-btn" id="hud-map-btn">MAP [M]</button>
-          <button class="meta-btn" id="hud-guide-btn">GUIDE [H]</button>
-          <button class="meta-btn" id="hud-menu-btn">SAVE [ESC]</button>
+          <button class="meta-btn" id="hud-phone-btn" aria-label="Phone">📱 <span class="meta-label">PHONE [P]</span></button>
+          <button class="meta-btn" id="hud-map-btn" aria-label="Map"><span class="meta-ico-touch">🗺️</span><span class="meta-label">MAP [M]</span></button>
+          <button class="meta-btn" id="hud-guide-btn" aria-label="Guide"><span class="meta-ico-touch">❔</span><span class="meta-label">GUIDE [H]</span></button>
+          <button class="meta-btn" id="hud-menu-btn" aria-label="Save and menu"><span class="meta-ico-touch">💾</span><span class="meta-label">SAVE [ESC]</span></button>
         </div>
       </div>
 
@@ -818,6 +850,8 @@ export class HudController {
       </div>
 
       <div class="cash-pop-host" id="hud-cash-pops"></div>
+
+      <button type="button" class="hud-toggle-btn" id="hud-toggle-btn" aria-label="Hide or show the HUD">HIDE</button>
 
       <div class="hud-card hud-top-right">
         <div class="player-header">
@@ -935,19 +969,20 @@ export class HudController {
     this.cityLoadingSubEl = this.root.querySelector('#hud-city-loading-sub')!;
     this.modalHostEl = this.root.querySelector('#hud-modal-host')!;
 
-    this.radioBtn.addEventListener('click', () => this.actions.onCycleRadio());
-    this.muteBtn.addEventListener('click', () => this.actions.onToggleMute());
-    this.root.querySelector('#hud-phone-btn')!.addEventListener('click', () => {
-      this.actions.onTogglePhone();
-    });
-    this.root.querySelector('#hud-map-btn')!.addEventListener('click', () => {
-      this.actions.onToggleMap();
-    });
-    this.root.querySelector('#hud-guide-btn')!.addEventListener('click', () => {
-      this.actions.onToggleGuide();
-    });
-    this.root.querySelector('#hud-menu-btn')!.addEventListener('click', () => {
-      this.actions.onTogglePause();
+    bindTap(this.radioBtn, () => this.actions.onCycleRadio());
+    bindTap(this.muteBtn, () => this.actions.onToggleMute());
+    bindTap(this.root.querySelector('#hud-phone-btn'), () => this.actions.onTogglePhone());
+    bindTap(this.root.querySelector('#hud-map-btn'), () => this.actions.onToggleMap());
+    bindTap(this.root.querySelector('#hud-guide-btn'), () => this.actions.onToggleGuide());
+    bindTap(this.root.querySelector('#hud-menu-btn'), () => this.actions.onTogglePause());
+
+    // Touch only: collapse the HUD down to the controls (remembered between visits).
+    this.hudToggleBtn = this.root.querySelector('#hud-toggle-btn')!;
+    this.applyHudMinimized(readHudMinimized());
+    bindTap(this.hudToggleBtn, () => {
+      const next = !this.hudMinimized;
+      this.applyHudMinimized(next);
+      writeHudMinimized(next);
     });
     this.speedoCardEl.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('[data-toggle-lane-assist]')) {
@@ -969,6 +1004,7 @@ export class HudController {
     this.arcadeCabinet = null;
     this.cornholeGame?.destroy();
     this.cornholeGame = null;
+    document.body.classList.toggle('hud-modal-open', this.modalMode !== 'none');
     if (this.modalMode === 'none') {
       this.modalHostEl.innerHTML = '';
       return;
@@ -1013,6 +1049,9 @@ export class HudController {
           <div class="map-legend-chip"><span class="map-badge" style="background:#ff3ea5;color:#ffffff">A</span><span><strong>Arcade</strong> — Rep &amp; Prizes</span></div>
           <div class="map-legend-chip"><span class="map-badge" style="background:#facc15;color:#08101c">M</span><span><strong>Jobs</strong> — Missions</span></div>
           <div class="map-legend-chip"><span class="map-badge" style="background:#3b82f6;color:#ffffff">P</span><span><strong>Police</strong> — ${getPoliceHqName(state.cityId)}</span></div>
+        </div>
+        <div class="map-resume-row touch-only">
+          <button class="btn btn-pink" data-modal-resume>Resume</button>
         </div>
       `;
     } else if (this.modalMode === 'phone') {
@@ -2492,8 +2531,10 @@ export class HudController {
 
   private bindModalEvents(state: WorldState): void {
     const close = () => this.actions.onTogglePause();
-    this.modalHostEl.querySelector('#modal-close-btn')?.addEventListener('click', close);
-    this.modalHostEl.querySelector('#modal-resume-bottom')?.addEventListener('click', close);
+    // Resume / close buttons use bindTap so a touch always lands, even inside a scrolling panel.
+    this.modalHostEl.querySelectorAll('#modal-close-btn, #modal-resume-bottom, [data-modal-resume]').forEach((el) => {
+      bindTap(el, close);
+    });
     this.modalHostEl.querySelector('#modal-backdrop')?.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) close();
     });
@@ -2686,7 +2727,7 @@ export class HudController {
       this.renderModal(state);
     });
 
-    this.modalHostEl.querySelector('#phone-home-bar')?.addEventListener('click', close);
+    bindTap(this.modalHostEl.querySelector('#phone-home-bar'), close);
 
     this.modalHostEl.querySelectorAll<HTMLButtonElement>('[data-phone-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
