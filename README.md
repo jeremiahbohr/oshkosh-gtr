@@ -18,6 +18,7 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 
 - **Private Browser Saves:** Saves are stored automatically and privately inside your browser (**IndexedDB**) — no account required.
 - **Backups Across Devices:** Open **Pause (`ESC`) → Saved Games** or **Title → Load Game** anytime to **Export Save (`.json`)** or **Import Save (`.json`)**.
+- **Anonymous Play Counts:** The online version counts anonymous gameplay events (for example, which areas and minigames get played and for how long) with [GoatCounter](https://www.goatcounter.com) to help improve the game. No cookies, accounts, names, or save data are collected.
 
 ---
 

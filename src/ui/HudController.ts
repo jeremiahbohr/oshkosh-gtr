@@ -84,6 +84,9 @@ export interface HudActions {
   onAbortMission: () => { ok: boolean; message: string };
   onStartArcadeGame: (cost: number) => { ok: boolean; message: string };
   onFinishArcadeGame: (result: ArcadeRoundResult) => { ok: boolean; message: string };
+  /** Optional hooks for anonymous gameplay counts (arcade cabinets and cornhole). */
+  onMinigameStart?: (game: string) => void;
+  onMinigameEnd?: (game: string, won: boolean) => void;
   onCycleRadio: () => void;
   onToggleMute: () => void;
   onToggleLaneAssist: () => boolean | void;
@@ -2731,9 +2734,11 @@ export class HudController {
         onInsertCoin: (cost) => {
           const res = this.actions.onStartArcadeGame(cost);
           syncHeaderPills();
+          if (res.ok) this.actions.onMinigameStart?.(this.selectedArcadeGame);
           return res;
         },
         onRoundEnd: (roundRes) => {
+          this.actions.onMinigameEnd?.(this.selectedArcadeGame, roundRes.won);
           const done = this.actions.onFinishArcadeGame(roundRes);
           syncHeaderPills();
           if (statusLine) statusLine.textContent = done.message;
@@ -2781,7 +2786,9 @@ export class HudController {
           syncPills();
           return res;
         },
+        onMatchStart: () => this.actions.onMinigameStart?.('cornhole'),
         onMatchComplete: (roundRes) => {
+          this.actions.onMinigameEnd?.('cornhole', roundRes.won);
           const done = this.actions.onFinishArcadeGame(roundRes);
           syncPills();
           if (statusLine) statusLine.textContent = done.message;
