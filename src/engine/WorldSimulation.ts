@@ -2762,7 +2762,7 @@ export class WorldSimulation {
         const sideAngle = car.angle - Math.PI / 2;
         const splashX = clamp(car.x + Math.cos(sideAngle) * 32, 290, this.city.width - 100);
         const splashY = clamp(car.y + Math.sin(sideAngle) * 32, 300, this.city.height - 280);
-        const waterAtDrop = this.city.getWaterInfoAt(splashX, splashY).inWater;
+        const waterAtDrop = this.city.getWaterInfoAt(splashX, splashY, 0).inWater;
         player.x = splashX;
         player.y = splashY;
         player.vx = 0;
@@ -2812,7 +2812,9 @@ export class WorldSimulation {
     player.vx = 0;
     player.vy = 0;
     player.isSwimming = intoWater;
-    player.z = intoWater ? -5.5 : 0;
+    // Step out at the car's level: on a bridge deck that's the deck, not the river below it.
+    // Out of a plane in the air or a car up on a roof you land on the street, as before.
+    player.z = intoWater ? -5.5 : car.airborne || this.isUpOnRoof(car) ? 0 : car.z;
 
     events.push({ type: 'vehicle_exit', vehicleId: car.id });
   }
@@ -3245,8 +3247,9 @@ export class WorldSimulation {
             ? 0
             : Math.max(maxRange, 112)
           : maxRange;
-      // On a roof you can only reach what is up there with you, and vice versa.
-      if (Math.abs(v.z - player.z) > 20 && (this.isUpOnRoof(player) || this.isUpOnRoof(v))) continue;
+      // On a roof you can only reach what is up there with you, and vice versa; the same goes for
+      // a car on a bridge deck above you when you're down by the water.
+      if (Math.abs(v.z - player.z) > 20) continue;
       const d = dist(player.x, player.y, v.x, v.y);
       if (d < reach && d < bestDist) {
         best = v;

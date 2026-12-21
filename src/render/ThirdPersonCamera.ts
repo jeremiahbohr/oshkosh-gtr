@@ -213,7 +213,7 @@ export class ThirdPersonCamera {
               : 76;
     const isBoat = inVehicle && vehicleKind !== null && isBoatVehicle(vehicleKind);
     const underBoat =
-      !isIndoors && (isBoat || targetZ < -1)
+      !isIndoors && (isBoat || (!inVehicle && targetZ < 4))
         ? city.getBridgeUnderpassAt(targetX, targetY, 175)
         : null;
     const effectiveDist = underBoat ? lerp(baseDist, Math.min(baseDist, 76), underBoat.blend) : baseDist;
@@ -263,7 +263,7 @@ export class ThirdPersonCamera {
     }
 
     const underCam =
-      !isIndoors && (isBoat || targetZ < -1)
+      !isIndoors && (isBoat || (!inVehicle && targetZ < 4))
         ? city.getBridgeUnderpassAt(desiredX, desiredZ, 120)
         : null;
     const under =

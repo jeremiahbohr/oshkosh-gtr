@@ -528,8 +528,14 @@ export class WantedSystem {
       // Car Door Barrier: closed car doors shield Jon Jon from passive busts!
       // On foot: arrest within 48u. Inside a slow/stopped car (< 48 speed): officer must actively yank Jon Jon out!
       if (!player.vehicleId) {
-        // Officers can't cuff someone standing on a roof above them.
-        if (d <= 48 && !player.arrestStruggle && player.z <= city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP) {
+        // Officers can't cuff someone standing on a roof above them, or swimming under the bridge
+        // they're standing on.
+        if (
+          d <= 48 &&
+          !player.arrestStruggle &&
+          player.z <= city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP &&
+          Math.abs(player.z - officer.z) <= 20
+        ) {
           arrestingClose = true;
           closestArrestOfficerId = officer.id;
         }

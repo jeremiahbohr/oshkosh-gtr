@@ -50,6 +50,12 @@ import { buildOshkoshBlueprint, getOshkoshDistrictForPoint, isPointInPlayableOsh
 
 export const ELEVATED_BRIDGE_DECK_Y = 30;
 export const ELEVATED_BRIDGE_SOFFIT_Y = 28;
+/**
+ * How far up a person, car or plane can step onto a bridge deck from the height it is at now.
+ * Coming up a ramp the deck rises a little each frame, so you stay on it; a swimmer or a boat
+ * 30 below the deck is well out of reach, so it stays underneath.
+ */
+export const BRIDGE_STEP_UP = 10;
 
 /**
  * Top surface of one building as it is actually drawn, sampled on a grid over its
@@ -215,11 +221,13 @@ export class CityMap {
   /**
    * Returns water presence & depth at `(x, y)` across the Atlantic Ocean, Cypress River,
    * Central Park Pond, and Vault Plaza Water Fountain. Bridges and the Ocean Pier stay dry!
+   * Pass `fromZ` (the height of whoever is asking) to see the water under an elevated bridge
+   * from below it: only a deck within reach of `fromZ` keeps you dry.
    */
-  getWaterInfoAt(x: number, y: number): WaterQueryResult {
+  getWaterInfoAt(x: number, y: number, fromZ = Infinity): WaterQueryResult {
     // Elevated bridge decks & the wooden Ocean Pier keep cars and the protagonist dry
     const activePier = this.hasPier ? this.pier : { x: -9999, y: -9999, length: 0, width: 0 };
-    const closedBridges =
+    let closedBridges =
       this.drawbridgeOpenFraction > 0.25
         ? this.bridges.filter(
             (br) =>
@@ -229,6 +237,14 @@ export class CityMap {
                 : Math.abs(x - br.x) >= br.w * 0.28),
           )
         : this.bridges;
+    if (fromZ !== Infinity) {
+      // Down at the water under an elevated bridge, the deck overhead doesn't keep you dry.
+      closedBridges = closedBridges.filter((br) => {
+        if (!this.isElevatedBridge(br)) return true;
+        const elev = this.bridgeDeckAt(br, x, y);
+        return elev < 0 || elev <= fromZ + BRIDGE_STEP_UP;
+      });
+    }
     if (pointInBridgeOrPier(x, y, closedBridges, activePier)) {
       return { inWater: false, depth: 0, kind: 'none' };
     }
@@ -367,7 +383,8 @@ export class CityMap {
         const px = x + Math.cos(ang) * r;
         const py = y + Math.sin(ang) * r;
         if (px < 280 || px > this.width - 140 || py < 280 || py > this.height - 280) continue;
-        if (this.getWaterInfoAt(px, py).inWater) continue;
+        // Looked for from the boat, at water level: the river under a bridge deck isn't shore.
+        if (this.getWaterInfoAt(px, py, 0).inWater) continue;
         if (this.pointInsideBuilding(px, py, 12)) continue;
         if (
           this.extraColliders.some((c) =>
@@ -864,30 +881,58 @@ export class CityMap {
     };
   }
 
-  /** Returns top drivable/walkable deck Y at `(x, y)` across elevated bridges and ramps (`0` on normal roads). */
-  getBridgeDeckElevation(x: number, y: number): number {
+  /**
+   * Deck height of one elevated bridge (its span or a ramp) at `(x, y)`, or -1 when the point
+   * is not over it. An open drawbridge has no span.
+   */
+  private bridgeDeckAt(br: BridgeZone, x: number, y: number): number {
+    const p = this.getBridgeProfile(br);
+    const along = Math.abs(p.isEastWest ? x - br.x : y - br.y);
+    const across = Math.abs(p.isEastWest ? y - br.y : x - br.x);
+    if (across > p.crossHalf + 6 || along >= p.halfTotal) return -1;
+    if (br.isDrawbridge && this.drawbridgeOpenFraction > 0.25 && along < p.halfFlat) return -1;
+    if (along <= p.halfFlat) return p.deckY;
+    const rampLen = Math.max(1, p.halfTotal - p.halfFlat);
+    const u = clamp(1 - (along - p.halfFlat) / rampLen, 0, 1);
+    return p.deckY * (u * u * (3 - 2 * u));
+  }
+
+  /**
+   * Returns top drivable/walkable deck Y at `(x, y)` across elevated bridges and ramps (`0` on normal roads).
+   * With `fromZ` (the height of whoever is asking) only a deck within `stepUp` above it counts, so
+   * a swimmer, a boat or a low plane under a bridge gets `0` (the water or ground below) instead of
+   * being lifted onto the deck.
+   */
+  getBridgeDeckElevation(x: number, y: number, fromZ = Infinity, stepUp = BRIDGE_STEP_UP): number {
     let maxElev = 0;
     for (let i = 0; i < this.bridges.length; i++) {
       const br = this.bridges[i];
       if (!this.isElevatedBridge(br)) continue;
-      const p = this.getBridgeProfile(br);
-      const along = Math.abs(p.isEastWest ? x - br.x : y - br.y);
-      const across = Math.abs(p.isEastWest ? y - br.y : x - br.x);
-      if (across > p.crossHalf + 6 || along >= p.halfTotal) continue;
-      if (br.isDrawbridge && this.drawbridgeOpenFraction > 0.25 && along < p.halfFlat) {
-        continue;
-      }
-      let elev: number;
-      if (along <= p.halfFlat) {
-        elev = p.deckY;
-      } else {
-        const rampLen = Math.max(1, p.halfTotal - p.halfFlat);
-        const u = clamp(1 - (along - p.halfFlat) / rampLen, 0, 1);
-        elev = p.deckY * (u * u * (3 - 2 * u));
-      }
+      const elev = this.bridgeDeckAt(br, x, y);
+      if (elev > fromZ + stepUp) continue;
       if (elev > maxElev) maxElev = elev;
     }
     return maxElev;
+  }
+
+  /**
+   * For something at `fromZ` underneath an elevated bridge (its deck out of reach above), the
+   * height of the bridge's underside: the soffit under the span, or `0` under an approach ramp,
+   * which is solid down to the ground. `Infinity` when no bridge is overhead.
+   */
+  getBridgeCeilingAt(x: number, y: number, fromZ: number, stepUp = BRIDGE_STEP_UP): number {
+    let ceiling = Infinity;
+    for (let i = 0; i < this.bridges.length; i++) {
+      const br = this.bridges[i];
+      if (!this.isElevatedBridge(br)) continue;
+      const elev = this.bridgeDeckAt(br, x, y);
+      if (elev < 0 || elev <= fromZ + stepUp) continue;
+      const p = this.getBridgeProfile(br);
+      const along = Math.abs(p.isEastWest ? x - br.x : y - br.y);
+      const under = along <= p.halfFlat ? p.soffitY : 0;
+      if (under < ceiling) ceiling = under;
+    }
+    return ceiling;
   }
 
   /** Computes forward pitch angle (radians, positive = nose up) on elevated bridge ramps. */

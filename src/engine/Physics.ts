@@ -223,6 +223,8 @@ const PLANE_MAX_ROLL = 0.78;
 const PLANE_GRAVITY = 230;
 /** Sink rate (units/s) a pilot can touch down at without damage; up to 2x is a hard landing. */
 const PLANE_SAFE_SINK = 120;
+/** How high a plane stands above its wheels, for clearing the underside of a bridge. */
+const PLANE_TAIL_HEIGHT = 14;
 /** Height change (world units) a plane or a person on a roof steps over; more is a wall or an edge. */
 export const ROOF_STEP = 6;
 
@@ -276,10 +278,11 @@ function stepPlanePhysics(
 
   if (!v.airborne) {
     // ---- Ground roll / taxi (on the street, a bridge deck or a flat roof) ----
-    const deckZ = city.getBridgeDeckElevation(v.x, v.y);
+    // A bridge deck only counts when the plane is up on it, not when it is down below it.
+    const deckZ = city.getBridgeDeckElevation(v.x, v.y, v.z);
     const onRoof = v.z > deckZ + ROOF_STEP;
     const groundZ = onRoof ? v.z : deckZ;
-    const water = city.getWaterInfoAt(v.x, v.y);
+    const water = city.getWaterInfoAt(v.x, v.y, v.z);
     if (!v.sinking && water.inWater && water.depth >= 0.95) {
       v.sinking = true;
       sunkNow = true;
@@ -378,7 +381,27 @@ function stepPlanePhysics(
       const res = resolveVehicleBuildingCollision(v, city, events);
       impactSpeed = res.impactSpeed;
       wreckedNow = res.wreckedNow;
-      v.z = groundZ;
+      if (city.getBridgeCeilingAt(v.x, v.y, groundZ) < groundZ + PLANE_TAIL_HEIGHT) {
+        // Rolled into the side of a bridge ramp (or under a span too low for it): it stops there.
+        impactSpeed = Math.max(impactSpeed, Math.abs(airspeed));
+        v.x = prevX;
+        v.y = prevY;
+        v.vx = 0;
+        v.vy = 0;
+        v.speed = 0;
+        if (impactSpeed > 95 && !wreckedNow) {
+          wreckedNow = applyVehicleDamage(v, (impactSpeed - 85) * 0.24, events);
+          events.push({
+            type: 'crash',
+            x: v.x,
+            y: v.y,
+            intensity: clamp(impactSpeed / 260, 0.45, 1.5),
+            carColor: v.color,
+            isBuilding: true,
+          });
+        }
+      }
+      v.z = city.getBridgeDeckElevation(v.x, v.y, groundZ);
     }
     v.pitch = pitch;
     v.roll = roll;
@@ -412,7 +435,7 @@ function stepPlanePhysics(
       const landBelow =
         roofBelow > 0 && v.z >= roofBelow && city.isFlatRoofAt(v.x, v.y)
           ? roofBelow
-          : city.getBridgeDeckElevation(v.x, v.y);
+          : city.getBridgeDeckElevation(v.x, v.y, v.z, ROOF_STEP);
       const heightAboveGround = v.z - landBelow;
       const sinkNow = Math.max(0, -airspeed * Math.sin(pitch));
       if (heightAboveGround < 95 + sinkNow * 0.9) pitchTarget = Math.max(pitchTarget, -0.14);
@@ -474,9 +497,19 @@ function stepPlanePhysics(
     }
   }
 
-  // Touchdown
+  // Flying under a bridge: the span's underside or a solid approach ramp is something to hit.
+  if (!v.wrecked && city.getBridgeCeilingAt(v.x, v.y, zPrev, ROOF_STEP) < v.z + PLANE_TAIL_HEIGHT) {
+    events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: true });
+    impactSpeed = airspeed;
+    wreckedNow = applyVehicleDamage(v, v.maxHealth + 10, events);
+    v.vx *= 0.1;
+    v.vy *= 0.1;
+    v.speed = Math.hypot(v.vx, v.vy);
+  }
+
+  // Touchdown (onto a bridge deck only when coming down onto it, not when passing under it)
   const groundZ = Math.max(
-    city.getBridgeDeckElevation(v.x, v.y),
+    city.getBridgeDeckElevation(v.x, v.y, zPrev, ROOF_STEP),
     roofHere > 0 && (v.wrecked || roofLanding) ? roofHere : 0,
   );
   if (v.z <= groundZ) {
@@ -1071,10 +1104,35 @@ function stepPlayerOnRoof(
     player.health = Math.max(1, player.health - dmg);
     events.push({ type: 'toast', text: 'OOF! THAT WAS A LONG WAY DOWN', tone: 'alert' });
   }
-  if (surfZ <= city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP) {
+  if (surfZ <= city.getBridgeDeckElevation(player.x, player.y, player.z) + ROOF_STEP) {
     const res = city.resolveCircleCollision(player.x, player.y, PLAYER_RADIUS);
     player.x = res.x;
     player.y = res.y;
+  }
+}
+
+/** Room a person needs under a bridge (the span's underside is 28 up; the ramps are solid). */
+const PERSON_HEADROOM = 18;
+
+/**
+ * Under a bridge, the solid approach ramps are walls: walking or swimming into one stops you
+ * (sliding along it when only one direction is blocked) instead of lifting you onto its deck.
+ */
+function blockAtBridgeUndersides(player: PlayerState, prevX: number, prevY: number, city: CityMap): void {
+  const blocked = (x: number, y: number): boolean =>
+    city.getBridgeCeilingAt(x, y, player.z) < player.z + PERSON_HEADROOM;
+  if (!blocked(player.x, player.y) || blocked(prevX, prevY)) return;
+  if (!blocked(player.x, prevY)) {
+    player.y = prevY;
+    player.vy = 0;
+  } else if (!blocked(prevX, player.y)) {
+    player.x = prevX;
+    player.vx = 0;
+  } else {
+    player.x = prevX;
+    player.y = prevY;
+    player.vx = 0;
+    player.vy = 0;
   }
 }
 
@@ -1101,9 +1159,12 @@ export function stepPlayerOnFoot(
   const ny = len > 1e-4 ? moveY / len : 0;
 
   // Up on a roof (or dropping off one): the roof is the floor and its edges are drops.
+  // Bridges are looked at from where Jon Jon is: on the deck he walks it; down in the water or on
+  // the bank under it, the deck is overhead and he stays below.
   const upHigh =
-    (player.fallVz ?? 0) > 0 || player.z > city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP;
-  const water = upHigh ? DRY_WATER : city.getWaterInfoAt(player.x, player.y);
+    (player.fallVz ?? 0) > 0 ||
+    player.z > city.getBridgeDeckElevation(player.x, player.y, player.z) + ROOF_STEP;
+  const water = upHigh ? DRY_WATER : city.getWaterInfoAt(player.x, player.y, player.z);
   const wasSwimming = player.isSwimming;
   const wasDry = player.z === 0 && !wasSwimming;
   player.isSwimming = water.inWater && water.depth >= 0.95 && water.kind !== 'fountain';
@@ -1144,7 +1205,11 @@ export function stepPlayerOnFoot(
       events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 0.48 });
     }
   } else if (!upHigh) {
-    player.z = city.getBridgeDeckElevation(player.x, player.y);
+    // Somehow inside a solid approach ramp (e.g. put down at street level on one): climb onto it.
+    const insideRamp = city.getBridgeCeilingAt(player.x, player.y, player.z) < player.z + PERSON_HEADROOM;
+    player.z = insideRamp
+      ? city.getBridgeDeckElevation(player.x, player.y)
+      : city.getBridgeDeckElevation(player.x, player.y, player.z);
   }
 
   const maxSpeed = baseSpeed * speedMult;
@@ -1159,6 +1224,7 @@ export function stepPlayerOnFoot(
   player.x += player.vx * dt;
   player.y += player.vy * dt;
   if (upHigh) stepPlayerOnRoof(player, prevX, prevY, city, dt, events);
+  else blockAtBridgeUndersides(player, prevX, prevY, city);
 
   const aimDist = dist(player.x, player.y, aimWorldX, aimWorldY);
   if (lockAimFacing && !player.isSwimming && aimDist > 8) {
