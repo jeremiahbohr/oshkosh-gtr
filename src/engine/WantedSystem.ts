@@ -24,7 +24,7 @@ import type {
 } from '../shared/types';
 import { getPoliceAgencyName } from './Catalog';
 import type { CityMap } from './CityMap';
-import { getVehicleCollisionRadius, stepVehiclePhysics } from './Physics';
+import { getVehicleCollisionRadius, ROOF_STEP, stepVehiclePhysics } from './Physics';
 import type { TrafficSystem } from './TrafficSystem';
 
 const STAR_THRESHOLDS = [0, 14, 34, 58, 80, 96];
@@ -528,7 +528,8 @@ export class WantedSystem {
       // Car Door Barrier: closed car doors shield Jon Jon from passive busts!
       // On foot: arrest within 48u. Inside a slow/stopped car (< 48 speed): officer must actively yank Jon Jon out!
       if (!player.vehicleId) {
-        if (d <= 48 && !player.arrestStruggle) {
+        // Officers can't cuff someone standing on a roof above them.
+        if (d <= 48 && !player.arrestStruggle && player.z <= city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP) {
           arrestingClose = true;
           closestArrestOfficerId = officer.id;
         }

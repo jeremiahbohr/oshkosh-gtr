@@ -16,7 +16,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
-import type { CityMap } from '../engine/CityMap';
+import type { CityMap, RoofField } from '../engine/CityMap';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE } from '../engine/LambeauBlueprint';
 import { clamp, lerp } from '../shared/math';
 import type {
@@ -94,6 +94,7 @@ import {
   createCityTextures,
   createViceEnvironmentMap,
 } from './ProceduralTextures';
+import { measureRoofField } from './RoofSampler';
 import type { ThirdPersonCamera } from './ThirdPersonCamera';
 
 interface DebrisBlock {
@@ -1791,6 +1792,9 @@ export class ThreeRenderer {
         }),
     );
 
+    // Measure each drawn roof before it joins its chunk, so planes land on (and crash into)
+    // the building you see rather than its shorter gameplay box.
+    const roofFields = new Map<string, RoofField>();
     city.buildings.forEach((b, idx) => {
       if (b.isEnterableShell) return;
       const tower = buildSculptedBuilding(
@@ -1802,8 +1806,10 @@ export class ThreeRenderer {
         idx,
         this.textures,
       );
+      roofFields.set(b.id, measureRoofField(tower, b));
       getChunk(b.x + b.w * 0.5, b.y + b.h * 0.5).add(tower);
     });
+    city.setRoofFields(roofFields);
 
     // Distant perimeter skyline silhouettes (instanced — 2 draw calls total!)
     this.buildPerimeterSkyline(city, roofMat);

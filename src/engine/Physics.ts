@@ -220,6 +220,8 @@ const PLANE_MAX_ROLL = 0.78;
 const PLANE_GRAVITY = 230;
 /** Sink rate (units/s) a pilot can touch down at without damage; up to 2x is a hard landing. */
 const PLANE_SAFE_SINK = 120;
+/** Height change (world units) a plane or a person on a roof steps over; more is a wall or an edge. */
+export const ROOF_STEP = 6;
 
 /** True when this vehicle is an airplane that is off the ground. */
 export function isAirborneVehicle(v: VehicleEntity): boolean {
@@ -270,8 +272,10 @@ function stepPlanePhysics(
   let sunkNow = false;
 
   if (!v.airborne) {
-    // ---- Ground roll / taxi ----
-    const groundZ = city.getBridgeDeckElevation(v.x, v.y);
+    // ---- Ground roll / taxi (on the street, a bridge deck or a flat roof) ----
+    const deckZ = city.getBridgeDeckElevation(v.x, v.y);
+    const onRoof = v.z > deckZ + ROOF_STEP;
+    const groundZ = onRoof ? v.z : deckZ;
     const water = city.getWaterInfoAt(v.x, v.y);
     if (!v.sinking && water.inWater && water.depth >= 0.95) {
       v.sinking = true;
@@ -326,16 +330,52 @@ function stepPlanePhysics(
     v.vx = c * airspeed;
     v.vy = sn * airspeed;
     v.speed = Math.abs(airspeed);
+    const prevX = v.x;
+    const prevY = v.y;
     v.x += v.vx * dt;
     v.y += v.vy * dt;
 
-    if (!v.airborne) {
+    if (v.airborne) {
+      v.z = groundZ + 1;
+    } else if (onRoof) {
+      // Rolling on a roof: follow it, stop at anything taller, and drop off its edge.
+      const surfZ = city.getStandingSurfaceAt(v.x, v.y);
+      if (surfZ > v.z + ROOF_STEP) {
+        impactSpeed = Math.abs(airspeed);
+        v.x = prevX;
+        v.y = prevY;
+        v.vx = 0;
+        v.vy = 0;
+        v.speed = 0;
+        if (impactSpeed > 95) {
+          wreckedNow = applyVehicleDamage(v, (impactSpeed - 85) * 0.24, events);
+          events.push({
+            type: 'crash',
+            x: v.x,
+            y: v.y,
+            intensity: clamp(impactSpeed / 260, 0.45, 1.5),
+            carColor: v.color,
+            isBuilding: true,
+          });
+        }
+      } else if (surfZ < v.z - ROOF_STEP) {
+        // Off the edge: fast enough and it simply flies; too slow and it drops.
+        v.airborne = true;
+        pitch = 0;
+        if (airspeed < stallSpeed) {
+          v.planeDropping = true;
+          if (piloted) {
+            events.push({ type: 'toast', text: '⚠ OFF THE EDGE TOO SLOW!', tone: 'alert' });
+          }
+        }
+      } else {
+        v.z = surfZ;
+      }
+    } else {
       const res = resolveVehicleBuildingCollision(v, city, events);
       impactSpeed = res.impactSpeed;
       wreckedNow = res.wreckedNow;
       v.z = groundZ;
-    } else {
-      v.z = groundZ + 1;
     }
     v.pitch = pitch;
     v.roll = roll;
@@ -359,12 +399,24 @@ function stepPlanePhysics(
       }
     }
     if (v.z > PLANE_CEILING_Z - 60) pitchTarget = Math.min(pitchTarget, 0);
-    // Landing assist: close to the ground the nose flattens out so a held DIVE becomes a gentle flare.
-    const heightAboveGround = v.z - city.getBridgeDeckElevation(v.x, v.y);
-    const sinkNow = Math.max(0, -airspeed * Math.sin(pitch));
-    if (heightAboveGround < 95 + sinkNow * 0.9) pitchTarget = Math.max(pitchTarget, -0.14);
+    if (v.planeDropping) {
+      // Rolled off a roof below flying speed: the nose falls until it has picked up speed.
+      pitchTarget = -0.75;
+    } else {
+      // Landing assist: close to the ground or a flat roof the nose flattens out so a held DIVE
+      // becomes a gentle flare.
+      const roofBelow = city.getRoofHeightAt(v.x, v.y);
+      const landBelow =
+        roofBelow > 0 && v.z >= roofBelow && city.isFlatRoofAt(v.x, v.y)
+          ? roofBelow
+          : city.getBridgeDeckElevation(v.x, v.y);
+      const heightAboveGround = v.z - landBelow;
+      const sinkNow = Math.max(0, -airspeed * Math.sin(pitch));
+      if (heightAboveGround < 95 + sinkNow * 0.9) pitchTarget = Math.max(pitchTarget, -0.14);
+    }
     pitch += (pitchTarget - pitch) * Math.min(1, (stalled ? 1.2 : 2.4) * dt);
   }
+  if (v.planeDropping && airspeed >= stallSpeed) v.planeDropping = false;
 
   airspeed += (v.wrecked ? 0 : thrust) * dt;
   airspeed -= PLANE_GRAVITY * Math.sin(pitch) * dt;
@@ -394,34 +446,47 @@ function stepPlanePhysics(
   v.x = clamp(v.x + v.vx * dt, minX, maxX);
   v.y = clamp(v.y + v.vy * dt, minY, maxY);
   const vz = airspeed * Math.sin(pitch);
+  const zPrev = v.z;
   v.z = Math.min(PLANE_CEILING_Z, v.z + vz * dt);
   v.pitch = pitch;
   v.roll = roll;
   v.drifting = false;
 
-  // Flying into a building
-  const roof = city.getRoofHeightAt(v.x, v.y, 8);
+  // Below the top of a building: coming straight down onto a flat roof is a touchdown (judged by
+  // the same rules as the ground below); anything else is flying into the building. The check
+  // looks a little ahead of the plane, so it hits walls it flies at but drops cleanly past the
+  // edge of a roof it has just rolled off.
+  const roofHere = city.getRoofHeightAt(v.x, v.y);
+  const roof = Math.max(roofHere, city.getRoofHeightAt(v.x + c * 8, v.y + sn * 8));
+  let roofLanding = false;
   if (roof > 0 && v.z < roof && !v.wrecked) {
-    events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: true });
-    impactSpeed = airspeed;
-    wreckedNow = applyVehicleDamage(v, v.maxHealth + 10, events);
-    v.vx *= 0.1;
-    v.vy *= 0.1;
-    v.speed = Math.hypot(v.vx, v.vy);
+    roofLanding = zPrev >= roof - 2 && roofHere >= roof - 1 && city.isFlatRoofAt(v.x, v.y);
+    if (!roofLanding) {
+      events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: true });
+      impactSpeed = airspeed;
+      wreckedNow = applyVehicleDamage(v, v.maxHealth + 10, events);
+      v.vx *= 0.1;
+      v.vy *= 0.1;
+      v.speed = Math.hypot(v.vx, v.vy);
+    }
   }
 
   // Touchdown
-  const groundZ = Math.max(city.getBridgeDeckElevation(v.x, v.y), roof > 0 && v.wrecked ? roof : 0);
+  const groundZ = Math.max(
+    city.getBridgeDeckElevation(v.x, v.y),
+    roofHere > 0 && (v.wrecked || roofLanding) ? roofHere : 0,
+  );
   if (v.z <= groundZ) {
     const sink = Math.max(0, -vz);
     v.z = groundZ;
     v.airborne = false;
+    v.planeDropping = false;
     v.pitch = 0;
     v.roll = 0;
     if (!v.wrecked) {
       const level = pitch > -0.24 && Math.abs(roll) < 0.55;
       if (sink <= PLANE_SAFE_SINK && level) {
-        events.push({ type: 'toast', text: '🛬 NICE LANDING!', tone: 'neon' });
+        events.push({ type: 'toast', text: roofLanding ? '🛬 NICE ROOFTOP LANDING!' : '🛬 NICE LANDING!', tone: 'neon' });
       } else if (sink <= PLANE_SAFE_SINK * 2 && level) {
         impactSpeed = sink;
         wreckedNow = applyVehicleDamage(v, (sink - PLANE_SAFE_SINK) * 0.9 + 15, events);
@@ -772,6 +837,8 @@ export function resolveVehicleCollisions(
       if (!cb || b.sinking) continue;
       if (isBoatVehicle(a.kind) !== isBoatVehicle(b.kind)) continue;
       if (a.driver === 'none' && a.speed < 0.5 && b.driver === 'none' && b.speed < 0.5) continue;
+      // A plane up on a roof never touches traffic on the street below.
+      if ((isPlaneVehicle(a.kind) || isPlaneVehicle(b.kind)) && Math.abs(a.z - b.z) > 20) continue;
 
       // Fast broad-phase check before checking 3-circle spine pairs
       const maxSpan = VEHICLE_SPECS[a.kind].length + VEHICLE_SPECS[b.kind].length;
@@ -936,6 +1003,71 @@ export function resolveVehicleVsNpcCollisions(
   return hits;
 }
 
+const DRY_WATER = { inWater: false, depth: 0, kind: 'none' } as const;
+const FALL_GRAVITY = 980;
+
+/**
+ * Keeps someone on foot on top of a roof after they move: taller parts of the building (a raised
+ * section, a rooftop box, a taller neighbour) stop them like a wall, and walking off an edge drops
+ * them to whatever is below. A long fall hurts but never kills.
+ */
+function stepPlayerOnRoof(
+  player: PlayerState,
+  prevX: number,
+  prevY: number,
+  city: CityMap,
+  dt: number,
+  events: WorldEvent[],
+): void {
+  const reach = player.z + ROOF_STEP;
+  let surfZ = city.getStandingSurfaceAt(player.x, player.y);
+  if (surfZ > reach) {
+    // Slide along the obstacle when only one direction is blocked.
+    if (city.getStandingSurfaceAt(player.x, prevY) <= reach) {
+      player.y = prevY;
+      player.vy = 0;
+    } else if (city.getStandingSurfaceAt(prevX, player.y) <= reach) {
+      player.x = prevX;
+      player.vx = 0;
+    } else {
+      player.x = prevX;
+      player.y = prevY;
+      player.vx = 0;
+      player.vy = 0;
+    }
+    surfZ = city.getStandingSurfaceAt(player.x, player.y);
+  }
+
+  const falling = (player.fallVz ?? 0) > 0;
+  if (!falling && surfZ >= player.z - ROOF_STEP) {
+    player.z = surfZ;
+    return;
+  }
+  if (!falling) {
+    player.fallVz = 1;
+    player.fallFromZ = player.z;
+  }
+  player.fallVz = Math.min(900, (player.fallVz ?? 1) + FALL_GRAVITY * dt);
+  player.z -= player.fallVz * dt;
+  if (player.z > surfZ) return;
+
+  // Landed.
+  const drop = (player.fallFromZ ?? player.z) - surfZ;
+  player.z = surfZ;
+  player.fallVz = 0;
+  player.fallFromZ = undefined;
+  const dmg = Math.min(40, Math.max(0, (drop - 60) * 0.3));
+  if (dmg > 0 && player.invulnTimer <= 0) {
+    player.health = Math.max(1, player.health - dmg);
+    events.push({ type: 'toast', text: 'OOF! THAT WAS A LONG WAY DOWN', tone: 'alert' });
+  }
+  if (surfZ <= city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP) {
+    const res = city.resolveCircleCollision(player.x, player.y, PLAYER_RADIUS);
+    player.x = res.x;
+    player.y = res.y;
+  }
+}
+
 /**
  * Moves Jon Jon on foot OR swimming in the ocean/river/pond, respecting Energy fatigue!
  * - Low Energy (< 25) makes Jon Jon noticeably slower on foot (harder to outrun cops!).
@@ -958,7 +1090,10 @@ export function stepPlayerOnFoot(
   const nx = len > 1e-4 ? moveX / len : 0;
   const ny = len > 1e-4 ? moveY / len : 0;
 
-  const water = city.getWaterInfoAt(player.x, player.y);
+  // Up on a roof (or dropping off one): the roof is the floor and its edges are drops.
+  const upHigh =
+    (player.fallVz ?? 0) > 0 || player.z > city.getBridgeDeckElevation(player.x, player.y) + ROOF_STEP;
+  const water = upHigh ? DRY_WATER : city.getWaterInfoAt(player.x, player.y);
   const wasSwimming = player.isSwimming;
   const wasDry = player.z === 0 && !wasSwimming;
   player.isSwimming = water.inWater && water.depth >= 0.95 && water.kind !== 'fountain';
@@ -998,7 +1133,7 @@ export function stepPlayerOnFoot(
     if (len > 0.1 && Math.random() < 0.075) {
       events.push({ type: 'water_splash', x: player.x, y: player.y, intensity: 0.48 });
     }
-  } else {
+  } else if (!upHigh) {
     player.z = city.getBridgeDeckElevation(player.x, player.y);
   }
 
@@ -1009,8 +1144,11 @@ export function stepPlayerOnFoot(
   player.vx += (targetVx - player.vx) * accelLerp;
   player.vy += (targetVy - player.vy) * accelLerp;
 
+  const prevX = player.x;
+  const prevY = player.y;
   player.x += player.vx * dt;
   player.y += player.vy * dt;
+  if (upHigh) stepPlayerOnRoof(player, prevX, prevY, city, dt, events);
 
   const aimDist = dist(player.x, player.y, aimWorldX, aimWorldY);
   if (lockAimFacing && !player.isSwimming && aimDist > 8) {
@@ -1025,9 +1163,11 @@ export function stepPlayerOnFoot(
     player.stepPhase += speed * dt * (player.isSwimming ? 0.09 : 0.065);
   }
 
-  const res = city.resolveCircleCollision(player.x, player.y, PLAYER_RADIUS);
-  player.x = res.x;
-  player.y = res.y;
+  if (!upHigh) {
+    const res = city.resolveCircleCollision(player.x, player.y, PLAYER_RADIUS);
+    player.x = res.x;
+    player.y = res.y;
+  }
 
   for (const v of vehicles) {
     if (v.sinking || Math.abs(player.z - v.z) > 16) continue;

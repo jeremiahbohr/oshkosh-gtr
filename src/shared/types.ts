@@ -509,6 +509,10 @@ export interface PlayerState {
   x: number;
   y: number;
   z: number;
+  /** Falling speed (world units/s, downward) after stepping off a roof; 0 or absent when standing. */
+  fallVz?: number;
+  /** Height the current fall started from, for landing damage. */
+  fallFromZ?: number;
   vx: number;
   vy: number;
   angle: number;
@@ -608,6 +612,8 @@ export interface VehicleEntity {
   roll?: number;
   /** Airplanes only: throttle lever setting 0..1 that stays where the pilot left it. */
   planeThrottle?: number;
+  /** Airplanes only: rolled off a roof below flying speed and is falling nose-first. */
+  planeDropping?: boolean;
 }
 
 export interface NpcEntity {

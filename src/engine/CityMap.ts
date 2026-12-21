@@ -51,6 +51,28 @@ import { buildOshkoshBlueprint, getOshkoshDistrictForPoint, isPointInPlayableOsh
 export const ELEVATED_BRIDGE_DECK_Y = 30;
 export const ELEVATED_BRIDGE_SOFFIT_Y = 28;
 
+/**
+ * Top surface of one building as it is actually drawn, sampled on a grid over its
+ * footprint. The renderer measures it from the building's meshes (the drawn roofs sit well
+ * above the gameplay `height` on most buildings), so planes crash into and land on what you see.
+ */
+export interface RoofField {
+  /** World x/y of the grid's first cell corner (the building footprint's corner). */
+  x0: number;
+  y0: number;
+  cellX: number;
+  cellY: number;
+  cols: number;
+  rows: number;
+  /** Highest drawn surface per cell, in world units (0 = nothing there). */
+  top: Float32Array;
+  /** 1 where that top is a level surface (a flat roof, a slab, a helipad), 0 for curves and slopes. */
+  flat: Uint8Array;
+}
+
+/** Drawn surfaces lower than this count as the ground (steps, plinths, low planters). */
+const ROOF_MIN_Z = 8;
+
 export interface BridgeProfile {
   isEastWest: boolean;
   span: number;
@@ -611,17 +633,81 @@ export class CityMap {
     return false;
   }
 
-  /** Tallest building roof (world units) covering this point, or 0 over open ground. Used by airplanes. */
+  /** Measured roof surfaces by building id, filled in by the renderer when it builds the city. */
+  private roofFields = new Map<string, RoofField>();
+
+  /** Stores the drawn roof surfaces the renderer measured (replaces any earlier set). */
+  setRoofFields(fields: Map<string, RoofField>): void {
+    this.roofFields = fields;
+  }
+
+  /**
+   * Highest building surface (world units) within `margin` of this point, or 0 over open ground.
+   * Uses the drawn roof where it was measured and the gameplay height otherwise. Used by airplanes
+   * and by anyone standing on a roof.
+   */
   getRoofHeightAt(x: number, y: number, margin = 0): number {
     let top = 0;
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];
-      if (b.height <= top) continue;
-      if (pointInRect(x, y, b.x - margin, b.y - margin, b.w + margin * 2, b.h + margin * 2)) {
-        top = b.height;
+      if (!pointInRect(x, y, b.x - margin, b.y - margin, b.w + margin * 2, b.h + margin * 2)) continue;
+      const field = this.roofFields.get(b.id);
+      if (!field) {
+        if (b.height > top) top = b.height;
+        continue;
+      }
+      const c0 = clamp(Math.floor((x - margin - field.x0) / field.cellX), 0, field.cols - 1);
+      const c1 = clamp(Math.floor((x + margin - field.x0) / field.cellX), 0, field.cols - 1);
+      const r0 = clamp(Math.floor((y - margin - field.y0) / field.cellY), 0, field.rows - 1);
+      const r1 = clamp(Math.floor((y + margin - field.y0) / field.cellY), 0, field.rows - 1);
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const z = field.top[r * field.cols + c];
+          if (z > top) top = z;
+        }
       }
     }
-    return top;
+    return top >= ROOF_MIN_Z ? top : 0;
+  }
+
+  /**
+   * True when a level roof big enough to stand a plane's wheels on surrounds this point: every
+   * measured cell within `radius` is flat and within a few units of the same height. Buildings that
+   * were never measured, pitched house roofs, barrel vaults and spires are not landable.
+   */
+  isFlatRoofAt(x: number, y: number, radius = 12): boolean {
+    const z = this.getRoofHeightAt(x, y);
+    if (z <= 0) return false;
+    for (const [dx, dy] of [
+      [0, 0],
+      [radius, 0],
+      [-radius, 0],
+      [0, radius],
+      [0, -radius],
+    ]) {
+      const px = x + dx;
+      const py = y + dy;
+      let found = false;
+      for (let i = 0; i < this.buildings.length; i++) {
+        const b = this.buildings[i];
+        if (!pointInRect(px, py, b.x, b.y, b.w, b.h)) continue;
+        const field = this.roofFields.get(b.id);
+        if (!field) return false;
+        const c = clamp(Math.floor((px - field.x0) / field.cellX), 0, field.cols - 1);
+        const r = clamp(Math.floor((py - field.y0) / field.cellY), 0, field.rows - 1);
+        const idx = r * field.cols + c;
+        if (!field.flat[idx] || Math.abs(field.top[idx] - z) > 3) return false;
+        found = true;
+        break;
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  /** Surface a person or a parked plane at this point rests on: a roof, a bridge deck or the street. */
+  getStandingSurfaceAt(x: number, y: number): number {
+    return Math.max(this.getBridgeDeckElevation(x, y), this.getRoofHeightAt(x, y));
   }
 
   pointInsideBuilding(x: number, y: number, margin = 0): boolean {

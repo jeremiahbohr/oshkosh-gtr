@@ -1439,6 +1439,8 @@ export class HudController {
             <div class="guide-row"><span>Bank &amp; Turn / Steer on the Ground</span><kbd>← →</kbd></div>
             <div class="guide-row"><span>Climb (lift off at takeoff speed)</span><kbd>SPACE / W</kbd></div>
             <div class="guide-row"><span>Dive / Descend to Land</span><kbd>SHIFT / S</kbd></div>
+            <div class="guide-row"><span>Brake (throttle closed)</span><kbd>HOLD ↓</kbd></div>
+            <div class="guide-row"><span>Flat roofs are runways too: come down on top, not into the side</span><kbd>ROOFS</kbd></div>
             <div class="guide-row"><span>Touch Screen</span><kbd>STICK + CLIMB / DIVE</kbd></div>
           </div>
         </div>

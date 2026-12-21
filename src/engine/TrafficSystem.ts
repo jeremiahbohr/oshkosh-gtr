@@ -561,7 +561,8 @@ export class TrafficSystem {
       if (v.driver === 'traffic') {
         this.stepTrafficVehicle(v, city, vehicles, focusX, focusY, dt, events, simTime);
       } else if (v.driver === 'none' && !isBoatVehicle(v.kind) && !v.sinking && !v.airborne) {
-        v.z = city.getBridgeDeckElevation(v.x, v.y);
+        // A plane left on a roof stays up there; everything else sits on the street or a bridge.
+        v.z = isPlaneVehicle(v.kind) ? city.getStandingSurfaceAt(v.x, v.y) : city.getBridgeDeckElevation(v.x, v.y);
       }
     }
 

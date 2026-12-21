@@ -75,6 +75,7 @@ import { CombatSystem, findExternalWitness } from './CombatSystem';
 import { MissionSystem } from './MissionSystem';
 import {
   isAirborneVehicle,
+  ROOF_STEP,
   resolveVehicleCollisions,
   resolveVehicleVsNpcCollisions,
   stepDynamicProps,
@@ -1259,7 +1260,9 @@ export class WorldSimulation {
         ...player,
         x: saveX,
         y: saveY,
-        z: activeCar && isAirborneVehicle(activeCar) ? 0 : player.z,
+        // Saved in the air or up on a roof: the game loads you back on the street below.
+        z: (activeCar && isAirborneVehicle(activeCar)) || this.isUpOnRoof(player) ? 0 : player.z,
+        fallVz: 0,
         vehicleId: null,
         vx: 0,
         vy: 0,
@@ -2774,6 +2777,33 @@ export class WorldSimulation {
     const sideAngle = car.angle - Math.PI / 2;
     const exitDist = isPlaneVehicle(car.kind) ? 58 : 36;
     if (isPlaneVehicle(car.kind)) car.planeThrottle = 0;
+    if (
+      isPlaneVehicle(car.kind) &&
+      !car.airborne &&
+      car.z > this.city.getBridgeDeckElevation(car.x, car.y) + ROOF_STEP &&
+      this.city.isFlatRoofAt(car.x, car.y)
+    ) {
+      // Parked on a flat roof: step out onto the roof beside the plane (left side first, then
+      // right, behind, ahead), or right where it stands if none of those is on the roof.
+      let spot = { x: car.x, y: car.y };
+      for (const a of [sideAngle, sideAngle + Math.PI, car.angle + Math.PI, car.angle]) {
+        const sx = car.x + Math.cos(a) * exitDist;
+        const sy = car.y + Math.sin(a) * exitDist;
+        if (Math.abs(this.city.getStandingSurfaceAt(sx, sy) - car.z) <= ROOF_STEP) {
+          spot = { x: sx, y: sy };
+          break;
+        }
+      }
+      player.x = spot.x;
+      player.y = spot.y;
+      player.vx = 0;
+      player.vy = 0;
+      player.isSwimming = false;
+      player.fallVz = 0;
+      player.z = this.city.getStandingSurfaceAt(spot.x, spot.y);
+      events.push({ type: 'vehicle_exit', vehicleId: car.id });
+      return;
+    }
     const exitX = car.x + Math.cos(sideAngle) * exitDist;
     const exitY = car.y + Math.sin(sideAngle) * exitDist;
     const safe = this.city.resolveCircleCollision(exitX, exitY, 12);
@@ -3125,7 +3155,9 @@ export class WorldSimulation {
 
     let closestPoi: PointOfInterest | null = null;
     let closestPoiDist = Infinity;
-    for (const poi of this.city.pois) {
+    // Doors, counters and portals are all down on the street, out of reach from a roof.
+    const upOnRoof = !player.vehicleId && this.isUpOnRoof(player);
+    for (const poi of upOnRoof ? [] : this.city.pois) {
       if (
         poi.kind === 'market_stall' &&
         poi.stationId &&
@@ -3193,6 +3225,11 @@ export class WorldSimulation {
     return best;
   }
 
+  /** True for someone or something standing well above the street or bridge below, i.e. on a roof. */
+  private isUpOnRoof(e: { x: number; y: number; z: number }): boolean {
+    return e.z > this.city.getBridgeDeckElevation(e.x, e.y) + ROOF_STEP;
+  }
+
   private findNearestVehicle(maxRange: number, boatsOnly = false): VehicleEntity | null {
     const { player, vehicles } = this.state;
     let best: VehicleEntity | null = null;
@@ -3208,6 +3245,8 @@ export class WorldSimulation {
             ? 0
             : Math.max(maxRange, 112)
           : maxRange;
+      // On a roof you can only reach what is up there with you, and vice versa.
+      if (Math.abs(v.z - player.z) > 20 && (this.isUpOnRoof(player) || this.isUpOnRoof(v))) continue;
       const d = dist(player.x, player.y, v.x, v.y);
       if (d < reach && d < bestDist) {
         best = v;

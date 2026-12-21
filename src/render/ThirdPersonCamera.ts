@@ -242,12 +242,17 @@ export class ThirdPersonCamera {
       desiredY = clamp(desiredY, targetZ + 10, interiorBounds.ceilingY - 8);
     } else if (!planeHigh) {
       // Camera-vs-building occlusion avoidance: step inward if a building blocks the camera lens
+      // Up on a roof only parts of buildings that rise above the camera's line get in the way.
+      const onRoof = targetZ > city.getBridgeDeckElevation(targetX, targetY) + 6;
       const steps = 10;
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         const sx = lerp(anchorX, desiredX, t);
         const sz = lerp(anchorZ, desiredZ, t);
-        if (city.pointInsideBuilding(sx, sz, 7)) {
+        const blocked = onRoof
+          ? city.getRoofHeightAt(sx, sz, 7) > lerp(pivotHeight, desiredY, t)
+          : city.pointInsideBuilding(sx, sz, 7);
+        if (blocked) {
           const safeT = Math.max(0.22, (s - 1) / steps);
           desiredX = lerp(anchorX, desiredX, safeT);
           desiredZ = lerp(anchorZ, desiredZ, safeT);

@@ -47,6 +47,8 @@ Walk up to any of the six planes on the EAA museum ramp and press `E` (or `USE`)
 - **Dive / descend:** hold `Shift` or `S` (touch: `DIVE`). Near the ground the nose flattens out by itself, so holding `DIVE` lands you gently.
 - **Let go** and the plane levels its wings and holds altitude. Fly too slowly and it stalls and drops its nose.
 - **Get out:** land, slow down, then `E` / `USE`. Hitting a building or the ground nose-first wrecks the plane; a new one waits back at EAA.
+- **Rooftop landings:** flat roofs work like the ground. Come down onto the roof from above, gently and level, then pull back on a closed throttle to brake before the far edge. Flying into the side of a building still wrecks the plane, and pitched house roofs and curved or pointed tops can't be landed on.
+- **On the roof:** get out and walk around; taller parts of the building block you, and walking off an edge drops you to the street (a long fall hurts). Take off again along the roof, or roll off the edge: fast enough and you fly, too slow and the nose drops until you pick up speed.
 
 ### Touch (iPad and phones)
 
