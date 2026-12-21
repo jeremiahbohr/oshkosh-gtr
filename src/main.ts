@@ -112,6 +112,12 @@ const touch = new TouchControls(canvas, {
   onToggleMap: () => toggleMapMenu(),
 });
 
+// Local Wisconsin stations drop out in San Bohr City; keep the radio labels in step when that happens.
+audio.onAutoRetune = (station) => {
+  hud.setRadioStatus(station.name, audio.isMuted());
+  welcome.setRadioStatus(station.name, audio.isMuted());
+};
+
 function cycleRadio(delta: number): void {
   const station = audio.cycleRadio(delta);
   hud.setRadioStatus(station.name, audio.isMuted());

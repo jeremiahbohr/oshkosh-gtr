@@ -1830,11 +1830,17 @@ export class ThreeRenderer {
     // Measure each drawn roof before it joins its chunk, so planes land on (and crash into)
     // the building you see rather than its shorter gameplay box.
     const roofFields = new Map<string, RoofField>();
+    // San Bohr City is a beach town: its towers use the coastal off-white facade (8) in place
+    // of the red terracotta masonry one (5), which reads as brick.
+    const facadeSlot = (idx: number): number => {
+      const slot = idx % this.facadeMats.length;
+      return city.cityId === 'leonida_bay' && slot === 5 && this.facadeMats.length > 8 ? 8 : slot;
+    };
     city.buildings.forEach((b, idx) => {
       if (b.isEnterableShell) return;
       const tower = buildSculptedBuilding(
         b,
-        this.facadeMats[idx % this.facadeMats.length],
+        this.facadeMats[facadeSlot(idx)],
         roofMat,
         lobbyMat,
         this.assets,

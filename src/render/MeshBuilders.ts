@@ -24,6 +24,12 @@ import type {
   WeaponId,
 } from '../shared/types';
 import type { AssetRegistry, RiggedCharacterClone } from './AssetRegistry';
+import {
+  BEACH_STUCCO_COLORS,
+  addBeachStuccoBuilding,
+  getBeachPlasterTexture,
+  isSanBohrDistrict,
+} from './BeachCityBuilders';
 import { addFoxValleyHall, addTriDeltHouse, addWeberHall } from './CampusBuilders';
 import {
   ADULT_ARCHETYPES,
@@ -2502,6 +2508,13 @@ export function buildSculptedBuilding(
     return group;
   }
 
+  // 4b-beach. San Bohr City pastel stucco beach-town mid-rise (BeachCityBuilders)
+  if (b.archetype === 'beach_stucco') {
+    const roofY = addBeachStuccoBuilding(group, b, variantIndex);
+    if (b.label) addIntegratedWallSign(group, b, b.label, roofY - 14, variantIndex);
+    return group;
+  }
+
   // 4b. Weathered PBR Brick Industrial/Loft Building with Individual Sash Windows, Fire Escapes & Water Tower
   if (b.archetype === 'brick_loft') {
     const loftH = Math.max(58, Math.min(130, b.height * 1.25));
@@ -3499,10 +3512,18 @@ export function buildSculptedBuilding(
     const wallPalette = ['#8b3a2e', '#d6cbb8', '#4f6d5a', '#355070', '#8d5b42', '#524b60'];
     const awningPalette = ['#991b1b', '#15803d', '#1d4ed8', '#b45309', '#0f766e', '#9f1239'];
     const isGunShop = b.id === 'b_gun_shop';
+    // San Bohr City corner stores are pastel stucco, never brick
+    const sanBohr = isSanBohrDistrict(b.district);
+    const useBrick = !sanBohr && (isGunShop || variantIndex % 2 === 0);
+    const wallColor = isGunShop
+      ? '#382a2e'
+      : sanBohr
+        ? BEACH_STUCCO_COLORS[(variantIndex + Math.round(b.x)) % BEACH_STUCCO_COLORS.length]
+        : wallPalette[variantIndex % wallPalette.length];
     const wallMat = new THREE.MeshStandardMaterial({
-      color: isGunShop ? '#382a2e' : wallPalette[variantIndex % wallPalette.length],
-      map: isGunShop || variantIndex % 2 === 0 ? textures?.brickMap : textures?.stuccoMap,
-      bumpMap: isGunShop || variantIndex % 2 === 0 ? textures?.brickBump : textures?.stuccoBump,
+      color: wallColor,
+      map: sanBohr ? getBeachPlasterTexture() : useBrick ? textures?.brickMap : textures?.stuccoMap,
+      bumpMap: sanBohr ? null : useBrick ? textures?.brickBump : textures?.stuccoBump,
       bumpScale: 0.85,
       roughness: 0.78,
     });

@@ -26,7 +26,12 @@ export interface RadioStation {
   bassWave: OscillatorType;
   leadWave: OscillatorType;
   style: 'synthwave' | 'lounge' | 'boombap' | 'rock' | 'dub' | 'off';
+  /** Local stations only come in where they broadcast; stations without this play everywhere. */
+  localTo?: CityId[];
 }
+
+/** Fox Valley stations reach Oshkosh and Lambeau North, not San Bohr City. */
+const WISCONSIN_CITIES: CityId[] = ['oshkosh', 'lambeau_north'];
 
 // Multipliers across 4 bars (16 steps/bar = 64 steps total -> Am -> F -> C -> G or Am -> Dm -> G -> E turnaround)
 const PROG_SHIFTS_A = [1.0, 0.7937, 1.1892, 0.8909]; // i -> VI -> III -> VII (e.g. Am -> F -> C -> G)
@@ -45,6 +50,7 @@ export const RADIO_STATIONS: RadioStation[] = [
     bassWave: 'triangle',
     leadWave: 'sine',
     style: 'lounge',
+    localTo: WISCONSIN_CITIES,
   },
   {
     id: 'wrst_oshkosh',
@@ -58,6 +64,7 @@ export const RADIO_STATIONS: RadioStation[] = [
     bassWave: 'sawtooth',
     leadWave: 'sawtooth',
     style: 'rock',
+    localTo: WISCONSIN_CITIES,
   },
   {
     id: 'wapl_fox_valley',
@@ -71,6 +78,7 @@ export const RADIO_STATIONS: RadioStation[] = [
     bassWave: 'sawtooth',
     leadWave: 'sawtooth',
     style: 'rock',
+    localTo: WISCONSIN_CITIES,
   },
   {
     id: 'soma_u80s',
@@ -274,6 +282,10 @@ export class SynthAudio {
   private noiseBuffer: AudioBuffer | null = null;
 
   private muted = false;
+  /** City the player is in, so local stations drop out where they can't be heard. */
+  private cityId: CityId | null = null;
+  /** Called when the radio retunes by itself (a local station going out of range). */
+  onAutoRetune: ((station: RadioStation) => void) | null = null;
   private stationIndex = Math.floor(
     Math.random() * Math.max(1, RADIO_STATIONS.filter((s) => s.style !== 'off').length),
   );
@@ -659,10 +671,49 @@ export class SynthAudio {
     return RADIO_STATIONS[this.stationIndex];
   }
 
+  /** True when a station can be heard in the given city (default: the player's city). */
+  isStationAvailable(station: RadioStation, cityId: CityId | null = this.cityId): boolean {
+    return !station.localTo || cityId === null || station.localTo.includes(cityId);
+  }
+
+  /**
+   * Tells the radio which city the player is in. If the current station is a local one that
+   * doesn't reach this city, the radio moves on to the next station that does.
+   */
+  setCity(cityId: CityId): void {
+    if (this.cityId === cityId) return;
+    this.cityId = cityId;
+    if (this.isStationAvailable(this.getCurrentStation())) return;
+    this.stationIndex = this.nextAvailableIndex(this.stationIndex, 1);
+    // Before the first tap unlocks audio nothing is playing yet; unlocking tunes the new station.
+    if (this.ctx) this.resetStationPlayback(false);
+    this.onAutoRetune?.(this.getCurrentStation());
+  }
+
+  /** Index of the next station from `from` in direction `dir` that can be heard here. */
+  private nextAvailableIndex(from: number, dir: number): number {
+    const len = RADIO_STATIONS.length;
+    const step = dir < 0 ? -1 : 1;
+    let idx = from;
+    for (let i = 0; i < len; i++) {
+      idx = (((idx + step) % len) + len) % len;
+      if (this.isStationAvailable(RADIO_STATIONS[idx])) return idx;
+    }
+    return from;
+  }
+
   cycleRadio(delta = 1): RadioStation {
     this.unlock();
     const len = RADIO_STATIONS.length;
     this.stationIndex = (((this.stationIndex + delta) % len) + len) % len;
+    if (!this.isStationAvailable(this.getCurrentStation())) {
+      this.stationIndex = this.nextAvailableIndex(this.stationIndex, delta);
+    }
+    this.resetStationPlayback(true);
+    return this.getCurrentStation();
+  }
+
+  private resetStationPlayback(chirp: boolean): void {
     this.stepIdx = 0;
     this.streamConnected = false;
     this.streamConnectingTimer = 0;
@@ -670,10 +721,9 @@ export class SynthAudio {
 
     if (this.ctx) {
       this.nextStepTime = this.ctx.currentTime + 0.05;
-      this.playRadioTunerChirp();
+      if (chirp) this.playRadioTunerChirp();
     }
     this.syncStreamToStation();
-    return this.getCurrentStation();
   }
 
   isMuted(): boolean {
@@ -701,6 +751,7 @@ export class SynthAudio {
   }
 
   step(dt: number, state: WorldState, keepRadioPlaying = false, rainBlend = 0): void {
+    this.setCity(state.cityId);
     this.currentRainBlend = rainBlend;
     const worldPaused = state.paused || Boolean(state.bustedSequence);
     const radioPaused = (state.paused && !keepRadioPlaying) || Boolean(state.bustedSequence);

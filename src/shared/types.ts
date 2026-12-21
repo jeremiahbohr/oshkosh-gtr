@@ -177,6 +177,8 @@ export type BuildingArchetype =
   | 'stepped_plaza'
   | 'strip_mall'
   | 'brick_loft'
+  /** San Bohr City's pastel stucco beach-town mid-rise (in place of brick lofts there). */
+  | 'beach_stucco'
   | 'retro_diner'
   | 'parking_garage'
   | 'civic_theater'

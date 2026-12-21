@@ -1854,7 +1854,7 @@ function buildSolidDowntownBlock(
     { arch: 'twin_spire', minH: 200, maxH: 335 },
     { arch: 'beaux_arts', minH: 90, maxH: 155 },
     { arch: 'glass_spire', minH: 210, maxH: 340 },
-    { arch: 'brick_loft', minH: 70, maxH: 128 },
+    { arch: 'beach_stucco', minH: 70, maxH: 128 },
     { arch: 'art_deco_hotel', minH: 120, maxH: 205 },
     { arch: 'stepped_plaza', minH: 155, maxH: 295 },
     { arch: 'civic_theater', minH: 76, maxH: 112 },
@@ -1969,7 +1969,7 @@ function pickArchetype(
     if (r < 0.36) return 'twin_spire';
     if (r < 0.52) return 'beaux_arts';
     if (height > 215 && r < 0.68) return 'glass_spire';
-    if (r < 0.8) return 'brick_loft';
+    if (r < 0.8) return 'beach_stucco';
     if (r < 0.9) return 'art_deco_hotel';
     return 'stepped_plaza';
   }
@@ -1982,7 +1982,7 @@ function pickArchetype(
   }
   if (district === 'midtown_commercial') {
     if (r < 0.24) return 'strip_mall';
-    if (r < 0.44) return 'brick_loft';
+    if (r < 0.44) return 'beach_stucco';
     if (r < 0.6) return 'corner_store';
     if (r < 0.74) return 'retro_diner';
     if (r < 0.87) return 'beaux_arts';
@@ -1990,13 +1990,13 @@ function pickArchetype(
   }
   if (district === 'marina_bay') {
     if (r < 0.42) return 'warehouse_industrial';
-    if (r < 0.64) return 'brick_loft';
+    if (r < 0.64) return 'beach_stucco';
     if (r < 0.78) return 'corner_store';
     if (r < 0.9) return 'parking_garage';
     return 'strip_mall';
   }
   if (r < 0.24) return 'strip_mall';
-  if (r < 0.44) return 'brick_loft';
+  if (r < 0.44) return 'beach_stucco';
   if (r < 0.6) return 'corner_store';
   if (r < 0.75) return 'retro_diner';
   if (r < 0.88) return 'parking_garage';

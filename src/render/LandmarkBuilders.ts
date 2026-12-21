@@ -37,6 +37,7 @@ import type {
   WaterFountainSpec,
 } from '../shared/types';
 import type { AssetRegistry } from './AssetRegistry';
+import { getBeachPlasterTexture, isSanBohrDistrict } from './BeachCityBuilders';
 import { buildTier3Character, type CharacterVisual } from './MeshBuilders';
 import {
   type CityTexturePack,
@@ -2035,10 +2036,12 @@ export function buildGasStation(spec: GasStationSpec, textures?: CityTexturePack
     roughness: 0.36,
     metalness: 0.18,
   });
+  // San Bohr City stations are stucco; Midwest ones keep their brick
+  const stuccoWalls = isSanBohrDistrict(spec.district);
   const secondaryMat = new THREE.MeshStandardMaterial({
     color: spec.secondaryColor,
-    map: textures?.brickMap ?? textures?.stuccoMap,
-    bumpMap: textures?.brickBump ?? textures?.stuccoBump,
+    map: stuccoWalls ? getBeachPlasterTexture() : (textures?.brickMap ?? textures?.stuccoMap),
+    bumpMap: stuccoWalls ? null : (textures?.brickBump ?? textures?.stuccoBump),
     bumpScale: 0.65,
     roughness: 0.72,
   });
