@@ -12,7 +12,7 @@
 
 import { GameAnalytics } from './analytics/Analytics';
 import { SynthAudio } from './audio/SynthAudio';
-import { CITY_META, DEFAULT_STARTING_CITY, isPlaneVehicle } from './engine/Catalog';
+import { CITY_META, DEFAULT_STARTING_CITY, isBoatVehicle, isPlaneVehicle } from './engine/Catalog';
 import { WorldSimulation } from './engine/WorldSimulation';
 import { parseSaveFile, SaveClient, serializeSaveFile } from './persistence/SaveClient';
 import { AssetRegistry } from './render/AssetRegistry';
@@ -745,6 +745,14 @@ function isPilotingPlane(): boolean {
   return Boolean(v && isPlaneVehicle(v.kind));
 }
 
+/** True while the player sits in a boat. */
+function isDrivingBoat(): boolean {
+  const id = world.state.player.vehicleId;
+  if (!id) return false;
+  const v = world.state.vehicles.find((veh) => veh.id === id);
+  return Boolean(v && isBoatVehicle(v.kind));
+}
+
 function buildInputSnapshot(): InputState {
   const p = world.state.player;
   const inVehicle = Boolean(p.vehicleId);
@@ -790,18 +798,20 @@ function buildInputSnapshot(): InputState {
   }
 
   // Right hand (Arrow keys) moves Jon Jon & drives cars; left hand (A/D/W/S) rotates 3D camera!
-  // The touch stick adds into the same axes, so keys and stick behave identically.
+  // The touch stick adds into the same axes. In a car it goes through the touch driving curve
+  // (dead zones, gentler steering ramp); on foot, in boats and in planes it is used as is.
+  touch.updateDrive(FIXED_DT, inVehicle && !inPlane && !isDrivingBoat());
   const clampAxis = (v: number): number => Math.max(-1, Math.min(1, v));
   const rawRight = clampAxis(
     (keys.has('ArrowRight') ? 1 : 0) -
       (keys.has('ArrowLeft') ? 1 : 0) +
-      touch.stickX +
+      touch.driveSteer +
       gamepad.moveX,
   );
   const rawForward = clampAxis(
     (keys.has('ArrowUp') ? 1 : 0) -
-      (keys.has('ArrowDown') ? 1 : 0) -
-      touch.stickY -
+      (keys.has('ArrowDown') ? 1 : 0) +
+      touch.driveThrottle -
       gamepad.moveY +
       gamepad.throttle -
       gamepad.brake,

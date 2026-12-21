@@ -24,6 +24,21 @@ const STICK_RADIUS = 62;
 const STICK_DEADZONE = 0.14;
 const LOOK_SENSITIVITY = 1.35;
 
+// Car driving by touch: steering and gas get their own dead zones so a thumb resting on the stick
+// (or pushing straight up for gas) never sends small, twitchy steering.
+const DRIVE_STEER_DEADZONE = 0.2;
+const DRIVE_THROTTLE_DEADZONE = 0.18;
+/** Share of a full keyboard turn the stick reaches at the rim. */
+const DRIVE_STEER_MAX = 0.85;
+/** Steering builds up at this rate (per second) and recentres faster, like a real wheel. */
+const DRIVE_STEER_RISE = 3.2;
+const DRIVE_STEER_FALL = 7;
+
+/** Expo curve: gentle near the centre for small corrections, full turn only near the rim. */
+function steerCurve(s: number): number {
+  return 0.35 * s + 0.65 * s * s * s;
+}
+
 export class TouchControls {
   /** True once the player is using touch (and until they click with a real mouse). */
   active = false;
@@ -31,6 +46,9 @@ export class TouchControls {
   /** Joystick axes, -1..1. +x = right, +y = down (pull back). */
   stickX = 0;
   stickY = 0;
+  /** Car driving axes built from the stick by {@link updateDrive}: steer -1..1, throttle -1..1. */
+  driveSteer = 0;
+  driveThrottle = 0;
   fire = false;
   boost = false;
   handbrake = false;
@@ -47,6 +65,9 @@ export class TouchControls {
   private stickTouchId: number | null = null;
   private stickCenterX = 0;
   private stickCenterY = 0;
+  /** Stick position, -1..1 per axis, with no dead zone applied. */
+  private rawX = 0;
+  private rawY = 0;
   private lookTouchId: number | null = null;
   private lookLastX = 0;
   private lookLastY = 0;
@@ -129,8 +150,9 @@ export class TouchControls {
   reset(): void {
     this.stickTouchId = null;
     this.lookTouchId = null;
-    this.stickX = 0;
-    this.stickY = 0;
+    this.clearStick();
+    this.driveSteer = 0;
+    this.driveThrottle = 0;
     this.resetStickVisual();
     this.holdTouches.clear();
     this.fire = false;
@@ -201,8 +223,7 @@ export class TouchControls {
     const end = (e: TouchEvent): void => {
       if (this.findTouch(e.changedTouches, this.stickTouchId)) {
         this.stickTouchId = null;
-        this.stickX = 0;
-        this.stickY = 0;
+        this.clearStick();
         this.resetStickVisual();
       }
     };
@@ -219,6 +240,8 @@ export class TouchControls {
       dy = (dy / dist) * STICK_RADIUS;
     }
     this.stickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    this.rawX = dx / STICK_RADIUS;
+    this.rawY = dy / STICK_RADIUS;
     const mag = Math.min(1, dist / STICK_RADIUS);
     if (mag < STICK_DEADZONE) {
       this.stickX = 0;
@@ -230,6 +253,39 @@ export class TouchControls {
     const len = Math.hypot(dx, dy) || 1;
     this.stickX = (dx / len) * scaled;
     this.stickY = (dy / len) * scaled;
+  }
+
+  private clearStick(): void {
+    this.stickX = 0;
+    this.stickY = 0;
+    this.rawX = 0;
+    this.rawY = 0;
+  }
+
+  /**
+   * Builds the car driving axes for this physics step. Steering has its own dead zone, an expo
+   * curve and a short ramp, so the car turns smoothly instead of snapping; gas and brake read the
+   * stick's up/down alone, so steering doesn't cut the throttle. When `driving` is false (on foot,
+   * boats, planes) the axes simply follow the stick.
+   */
+  updateDrive(dt: number, driving: boolean): void {
+    if (!driving) {
+      this.driveSteer = this.stickX;
+      this.driveThrottle = -this.stickY;
+      return;
+    }
+    const axis = (v: number, dz: number): number => {
+      const a = Math.abs(v);
+      return a <= dz ? 0 : Math.sign(v) * Math.min(1, (a - dz) / (1 - dz));
+    };
+    const target = Math.sign(this.rawX) * steerCurve(Math.abs(axis(this.rawX, DRIVE_STEER_DEADZONE))) * DRIVE_STEER_MAX;
+    const cur = this.driveSteer;
+    const growing = Math.abs(target) > Math.abs(cur) && Math.sign(target) !== -Math.sign(cur);
+    const rate = (growing ? DRIVE_STEER_RISE : DRIVE_STEER_FALL) * dt;
+    this.driveSteer = cur + Math.max(-rate, Math.min(rate, target - cur));
+    const t = axis(-this.rawY, DRIVE_THROTTLE_DEADZONE);
+    // Light push = gentle acceleration; full gas only near the rim.
+    this.driveThrottle = Math.sign(t) * Math.pow(Math.abs(t), 1.4);
   }
 
   private resetStickVisual(): void {

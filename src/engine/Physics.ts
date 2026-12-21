@@ -36,6 +36,9 @@ export interface PedHitResult {
 
 export const PLAYER_RADIUS = 12;
 
+/** Steering input at which lane assist has fully handed control back to the player. */
+const LANE_ASSIST_FADE = 0.3;
+
 export function getVehicleCollisionRadius(vehicle: VehicleEntity): number {
   const spec = VEHICLE_SPECS[vehicle.kind];
   return spec.width * 0.48 + spec.length * 0.16;
@@ -682,10 +685,15 @@ export function stepVehiclePhysics(
     const driftTurnBoost = ctrl.handbrake ? 1.35 : 1;
 
     let effectiveSteer = ctrl.steer;
+    // Lane assist: hands off, the car follows the street and settles into its lane. With an analog
+    // stick (touch, gamepad) the help fades out as the player steers harder instead of switching
+    // off at the first wobble, so small corrections and lane changes stay smooth. Keyboard steering
+    // is all-or-nothing, so it gets exactly the old behaviour.
+    const steerMag = Math.abs(ctrl.steer);
     if (
       ctrl.laneAssist &&
       v.driver === 'player' &&
-      Math.abs(ctrl.steer) < 0.05 &&
+      steerMag < LANE_ASSIST_FADE &&
       !ctrl.handbrake &&
       forwardVel > 35 &&
       ctrl.throttle >= -0.05 &&
@@ -696,7 +704,9 @@ export function stepVehiclePhysics(
         const lookahead = Math.max(95, forwardVel * 0.68);
         const desiredAngle = guide.laneAngle + Math.atan2(-guide.lateralError, lookahead);
         const headingCorrection = angleDiff(v.angle, desiredAngle);
-        effectiveSteer = clamp(headingCorrection * 1.6, -0.5, 0.5);
+        const assist = clamp(headingCorrection * 1.6, -0.5, 0.5);
+        const hold = 1 - steerMag / LANE_ASSIST_FADE;
+        effectiveSteer = clamp(ctrl.steer + assist * hold * hold, -1, 1);
       }
     }
 
