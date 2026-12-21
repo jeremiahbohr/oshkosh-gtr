@@ -369,6 +369,8 @@ export class AssetRegistry {
           m.color.lerp(tintColor, 0.34);
           obj.material = m;
         }
+        // Lets CityNightLights light this house's windows (the light-blue glass swatches) after dark.
+        if (obj.material instanceof THREE.MeshStandardMaterial) obj.material.userData.houseWindows = true;
       }
     });
 

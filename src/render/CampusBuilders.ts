@@ -184,6 +184,9 @@ function glassMaterials(): { dark: THREE.MeshStandardMaterial; lit: THREE.MeshSt
         metalness: 0.55,
       }),
     };
+    // Campus glass runs its own night glow (updateCampusWindowGlow); keep the city-wide pass off it.
+    sharedGlass.dark.userData.nightLights = false;
+    sharedGlass.lit.userData.nightLights = false;
   }
   return sharedGlass;
 }
@@ -202,6 +205,7 @@ function getAtriumGlass(): THREE.MeshPhysicalMaterial {
       opacity: 0.9,
       clearcoat: 1,
     });
+    atriumGlassMat.userData.nightLights = false;
   }
   return atriumGlassMat;
 }

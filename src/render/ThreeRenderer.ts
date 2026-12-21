@@ -38,6 +38,7 @@ function isQuietResidentialDistrict(d: DistrictId): boolean {
   return d === 'palm_heights' || d === 'east_lakefront' || d === 'west_suburbs' || d === 'south_park';
 }
 import { type AssetRegistry, CHARACTER_VARIANTS } from './AssetRegistry';
+import { CityNightLights } from './CityNightLights';
 import { DayNightLighting } from './DayNightLighting';
 import {
   buildArcadeInterior,
@@ -183,6 +184,7 @@ export class ThreeRenderer {
   private readonly riverTexture: THREE.CanvasTexture;
   private readonly oceanWaveMeshes: Array<{ mesh: THREE.Mesh; phase: number; baseX: number }> = [];
   private readonly dayNight: DayNightLighting;
+  private readonly nightLights = new CityNightLights();
   private readonly minimapCtx: CanvasRenderingContext2D | null;
 
   /** Swappable outdoor city static container (disposed & rebuilt when traveling between cities). */
@@ -324,6 +326,8 @@ export class ThreeRenderer {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
+    // Lets the sun disc be clipped at the horizon (only materials with clippingPlanes pay for it).
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -405,6 +409,7 @@ export class ThreeRenderer {
     this.poiBeacons.clear();
     this.trafficLights = [];
     this.facadeMats = [];
+    this.nightLights.dispose();
     this.streetMarketGroup = null;
     this.ferrisWheelMesh = null;
     this.lighthouseBeam = null;
@@ -710,8 +715,10 @@ export class ThreeRenderer {
           if (this.bloomPass) this.bloomPass.strength = strength;
         },
         this.rainBlend,
+        cam.camera.position,
       );
       updateCampusWindowGlow(this.dayNight.neonStrength);
+      this.nightLights.update(this.dayNight.cityLightLevel);
 
       // Wet rain-slick sheen vs winter snow-dusted road, lawns & rooftops + falling weather
       if (this.roadMat) {
@@ -1202,8 +1209,11 @@ export class ThreeRenderer {
         map: this.dayNight.skyTexture,
         side: THREE.BackSide,
         fog: false,
+        depthWrite: false,
       }),
     );
+    // Drawn first as pure background, so the sun is never hidden behind the dome when flying high.
+    this.skyDome.renderOrder = -10;
     this.skyDome.position.set(city.width * 0.5, 0, city.height * 0.5);
     this.scene.add(this.skyDome);
     this.scene.add(this.dayNight.sunMesh);
@@ -1799,7 +1809,7 @@ export class ThreeRenderer {
           bumpMap: set.bumpMap,
           bumpScale: 1.5,
           emissiveMap: set.emissiveMap,
-          emissive: '#ffffff',
+          emissive: '#ffe2b0',
           emissiveIntensity: 0.85,
           roughness: 0.96,
           metalness: 0.28,
@@ -1882,6 +1892,9 @@ export class ThreeRenderer {
       out.add(beacon);
       this.poiBeacons.set(poi.id, beacon);
     }
+
+    // 10. Find window glass across the finished city so it can glow warm after dark
+    this.nightLights.collectWindows(out);
   }
 
   private buildRoadNetworkMeshes(city: CityMap): void {
@@ -2242,8 +2255,9 @@ export class ThreeRenderer {
       roughness: 0.3,
     });
     const bulbMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color('#aefeff').multiplyScalar(1.8),
+      color: new THREE.Color('#ffd79a').multiplyScalar(1.8),
     });
+    this.nightLights.addBulbMaterial(bulbMat);
     const signalHousingMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5 });
     const greenLensMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#22c55e').multiplyScalar(1.9),
@@ -2317,6 +2331,14 @@ export class ThreeRenderer {
       if (greenPos.length > 0) out.add(greenInst);
       if (redPos.length > 0) out.add(redInst);
     }
+
+    // Warm streetlights along every street + light pools on the ground under each lamp (night only)
+    this.nightLights.buildStreetlights(
+      city,
+      out,
+      poleMat,
+      lampPositions.map((p) => ({ x: p.ox - 14.5, z: p.oz })),
+    );
 
     // Instanced boardwalk neon bollards (2 draw calls total!)
     const bollardZs: number[] = [];

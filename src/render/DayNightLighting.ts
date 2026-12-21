@@ -37,10 +37,10 @@ const KEYFRAMES: KeyframePalette[] = [
     fog: new THREE.Color('#0e1628'),
     fogDensity: 0.0003,
     keyLight: new THREE.Color('#9ec5ff'),
-    keyIntensity: 0.62,
+    keyIntensity: 0.38,
     hemiSky: new THREE.Color('#4f6d9e'),
     hemiGround: new THREE.Color('#1a2232'),
-    hemiIntensity: 0.68,
+    hemiIntensity: 0.5,
     neonStrength: 1.15,
     bloomStrength: 0.28,
     starAlpha: 1.0,
@@ -133,10 +133,10 @@ const KEYFRAMES: KeyframePalette[] = [
     fog: new THREE.Color('#131b30'),
     fogDensity: 0.00029,
     keyLight: new THREE.Color('#9cc4ff'),
-    keyIntensity: 0.68,
+    keyIntensity: 0.52,
     hemiSky: new THREE.Color('#5c7ba8'),
     hemiGround: new THREE.Color('#1d2738'),
-    hemiIntensity: 0.74,
+    hemiIntensity: 0.62,
     neonStrength: 1.1,
     bloomStrength: 0.27,
     starAlpha: 0.88,
@@ -149,15 +149,55 @@ const KEYFRAMES: KeyframePalette[] = [
     fog: new THREE.Color('#0e1628'),
     fogDensity: 0.0003,
     keyLight: new THREE.Color('#9ec5ff'),
-    keyIntensity: 0.62,
+    keyIntensity: 0.38,
     hemiSky: new THREE.Color('#4f6d9e'),
     hemiGround: new THREE.Color('#1a2232'),
-    hemiIntensity: 0.68,
+    hemiIntensity: 0.5,
     neonStrength: 1.15,
     bloomStrength: 0.28,
     starAlpha: 1.0,
   },
 ];
+
+/**
+ * Sun path over Oshkosh. +X is east (Lake Winnebago), -X is west, +Z is south.
+ * The sun touches the eastern horizon at SUNRISE_HOUR, arcs through the southern sky
+ * (peak ~62° at midday) and sinks below the western horizon at SUNSET_HOUR.
+ */
+export const SUNRISE_HOUR = 6.2;
+export const SUNSET_HOUR = 19.0;
+const SUN_PEAK_ELEVATION = THREE.MathUtils.degToRad(62);
+/** Distance from the viewer at which the sun disc is drawn (inside the sky dome and far plane). */
+const SUN_DISTANCE = 3300;
+/** Fixed moonlight direction (high in the south-west) used for night shadows. */
+const MOON_DIR = new THREE.Vector3(-0.38, 0.82, 0.43).normalize();
+
+/** Unit vector pointing at the sun for an hour of the day (y < 0 = below the horizon). */
+export function sunDirectionAt(hour: number, out: THREE.Vector3): THREE.Vector3 {
+  const h = ((hour % 24) + 24) % 24;
+  const theta = (Math.PI * (h - SUNRISE_HOUR)) / (SUNSET_HOUR - SUNRISE_HOUR);
+  const s = Math.sin(theta);
+  return out.set(Math.cos(theta), s * Math.sin(SUN_PEAK_ELEVATION), s * Math.cos(SUN_PEAK_ELEVATION));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function makeGlowTexture(stops: Array<[number, string]>): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (const [at, col] of stops) g.addColorStop(at, col);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export function getTimePhaseLabel(timeOfDay: number): string {
   const h = ((timeOfDay % 24) + 24) % 24;
@@ -169,7 +209,18 @@ export function getTimePhaseLabel(timeOfDay: number): string {
 
 export class DayNightLighting {
   readonly skyTexture: THREE.CanvasTexture;
+  /** Sun disc (its soft halo is a child, so hiding this hides both). */
   readonly sunMesh: THREE.Mesh;
+  private readonly sunHalo: THREE.Mesh;
+  private readonly sunDiscMat: THREE.MeshBasicMaterial;
+  private readonly sunHaloMat: THREE.MeshBasicMaterial;
+  private readonly horizonClip: THREE.Plane;
+  private readonly sunDir = new THREE.Vector3();
+  private readonly lightDir = new THREE.Vector3();
+  private readonly discLow = new THREE.Color('#ff6418');
+  private readonly discHigh = new THREE.Color('#fff7e2');
+  private readonly haloLow = new THREE.Color('#ff8a4a');
+  private readonly haloHigh = new THREE.Color('#ffe2b0');
 
   private readonly skyCanvas: HTMLCanvasElement;
   private readonly skyCtx: CanvasRenderingContext2D;
@@ -185,6 +236,8 @@ export class DayNightLighting {
 
   /** Current 0.2..1.15 scalar indicating how bright neon & headlights should glow. */
   neonStrength = 1.0;
+  /** 0 by day .. 1 at night: how far city window lights & streetlights are switched on. */
+  cityLightLevel = 1.0;
   isNighttime = true;
 
   constructor(centerX: number, centerZ: number) {
@@ -195,33 +248,47 @@ export class DayNightLighting {
     this.skyTexture = new THREE.CanvasTexture(this.skyCanvas);
     this.skyTexture.colorSpace = THREE.SRGBColorSpace;
 
-    // Realistic atmospheric luminous sun + soft corona glow (replaces striped outrun disc!)
-    const sunCanvas = document.createElement('canvas');
-    sunCanvas.width = 256;
-    sunCanvas.height = 256;
-    const sctx = sunCanvas.getContext('2d')!;
-    const sgrad = sctx.createRadialGradient(128, 128, 8, 128, 128, 124);
-    sgrad.addColorStop(0.0, 'rgba(255, 253, 240, 1.0)');
-    sgrad.addColorStop(0.22, 'rgba(255, 240, 200, 0.95)');
-    sgrad.addColorStop(0.45, 'rgba(255, 198, 130, 0.45)');
-    sgrad.addColorStop(1.0, 'rgba(255, 150, 90, 0.0)');
-    sctx.fillStyle = sgrad;
-    sctx.fillRect(0, 0, 256, 256);
-    const sunTex = new THREE.CanvasTexture(sunCanvas);
-    sunTex.colorSpace = THREE.SRGBColorSpace;
-
-    this.sunMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(920, 920),
-      new THREE.MeshBasicMaterial({
-        map: sunTex,
-        color: new THREE.Color('#ffffff').multiplyScalar(1.35),
-        transparent: true,
-        fog: false,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    );
-    this.sunMesh.position.set(centerX + 3600, 500, centerZ);
+    // Sun = crisp bright disc (clipped at the horizon so it really sinks out of sight)
+    // inside a wide soft glow that tints the sky around it. Two additive quads, no lights.
+    const discTex = makeGlowTexture([
+      [0.0, 'rgba(255,255,255,1)'],
+      [0.34, 'rgba(255,255,255,1)'],
+      [0.44, 'rgba(255,255,255,0.55)'],
+      [0.6, 'rgba(255,255,255,0.12)'],
+      [1.0, 'rgba(255,255,255,0)'],
+    ]);
+    const haloTex = makeGlowTexture([
+      [0.0, 'rgba(255,255,255,0.85)'],
+      [0.12, 'rgba(255,255,255,0.42)'],
+      [0.35, 'rgba(255,255,255,0.13)'],
+      [0.7, 'rgba(255,255,255,0.03)'],
+      [1.0, 'rgba(255,255,255,0)'],
+    ]);
+    this.horizonClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.sunDiscMat = new THREE.MeshBasicMaterial({
+      map: discTex,
+      color: new THREE.Color('#fff4d6'),
+      transparent: true,
+      fog: false,
+      depthWrite: false,
+      // Normal blending keeps a low sun orange even against a bright dawn sky.
+      clippingPlanes: [this.horizonClip],
+    });
+    this.sunHaloMat = new THREE.MeshBasicMaterial({
+      map: haloTex,
+      color: new THREE.Color('#ffb070'),
+      transparent: true,
+      fog: false,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), this.sunDiscMat);
+    this.sunMesh.renderOrder = 2;
+    this.sunHalo = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), this.sunHaloMat);
+    this.sunHalo.renderOrder = 1;
+    this.sunHalo.position.z = -2;
+    this.sunMesh.add(this.sunHalo);
+    this.sunMesh.position.set(centerX + SUN_DISTANCE, 300, centerZ);
   }
 
   private readonly overcastSky = new THREE.Color('#475569');
@@ -238,6 +305,7 @@ export class DayNightLighting {
     facadeMats: THREE.MeshStandardMaterial[],
     bloomStrengthSetter: (s: number) => void,
     rainBlend = 0,
+    viewer?: THREE.Vector3,
   ): void {
     const h = ((timeOfDay % 24) + 24) % 24;
 
@@ -287,37 +355,63 @@ export class DayNightLighting {
       scene.background.copy(this.tmpMid);
     }
 
-    // Update Celestial Sun Arc (rises East +X at 06:00, zenith at 12:00, sets West -X at 18:30; moon arc at night)
-    const sunAngle = ((h - 6) / 12.5) * Math.PI; // 0 = East horizon, PI/2 = overhead, PI = West horizon
-    const isDayArc = h >= 5.5 && h <= 19.5;
-    const elev = isDayArc ? Math.sin(clamp(sunAngle, 0.08, Math.PI - 0.08)) : 0.65;
-    const horiz = isDayArc ? Math.cos(clamp(sunAngle, 0.08, Math.PI - 0.08)) : 0.45;
+    // Sun path: rises over Lake Winnebago (+X east), arcs through the southern sky, sets in the west.
+    const sun = sunDirectionAt(h, this.sunDir);
+    const sunUp = smoothstep(-0.11, 0.06, sun.y); // 0 = deep twilight / night, 1 = sun clear of horizon
 
+    // Night dims the static reflection environment, so lakes, glass and roofs stop shining
+    // like daytime and the warm city lights stand out.
+    scene.environmentIntensity = lerp(0.3, 1.0, smoothstep(-0.1, 0.12, sun.y)) * (1 - rainBlend * 0.3);
+
+    // City lights switch on as the sun gets low and are fully on by early dusk; storms bring them on too.
+    this.cityLightLevel = Math.max(1 - smoothstep(-0.07, 0.12, sun.y), rainBlend * 0.55);
+
+    // Key light follows the sun (kept >= ~17° up so shadows stay sane), cross-fading to moonlight after dusk.
+    const lightElev = Math.max(sun.y, 0.3);
+    this.lightDir.set(sun.x, lightElev, sun.z).normalize().lerp(MOON_DIR, 1 - sunUp).normalize();
     keyLight.color.copy(this.tmpKey);
     keyLight.intensity = lerp(a.keyIntensity, b.keyIntensity, t) * (1 - rainBlend * 0.52);
-    keyLight.position.set(playerX + horiz * 420, 140 + elev * 380, playerZ - 160);
+    keyLight.position.set(
+      playerX + this.lightDir.x * 520,
+      this.lightDir.y * 520,
+      playerZ + this.lightDir.z * 520,
+    );
     keyLight.target.position.set(playerX, 0, playerZ);
     keyLight.target.updateMatrixWorld();
 
-    // Position visible sun glow far out on the sky dome (dims cleanly behind storm clouds!)
-    this.sunMesh.visible = isDayArc && rainBlend < 0.75;
+    // Visible sun: drawn far out along the sun direction from the viewer, facing them.
+    // The disc is clipped at ground level, so it visibly sinks below the horizon at sunset
+    // and climbs out of it at sunrise; the halo fades out through twilight.
+    const vx = viewer ? viewer.x : playerX;
+    const vy = viewer ? viewer.y : 40;
+    const vz = viewer ? viewer.z : playerZ;
+    const haloAlpha = smoothstep(-0.12, 0.01, sun.y) * (1 - rainBlend);
+    this.sunMesh.visible = haloAlpha > 0.01 && rainBlend < 0.85;
     if (this.sunMesh.visible) {
-      (this.sunMesh.material as THREE.MeshBasicMaterial).opacity = 1 - rainBlend;
       this.sunMesh.position.set(
-        playerX + horiz * 3400,
-        Math.max(120, elev * 2200),
-        playerZ - 420,
+        vx + sun.x * SUN_DISTANCE,
+        vy + sun.y * SUN_DISTANCE,
+        vz + sun.z * SUN_DISTANCE,
       );
-      this.sunMesh.lookAt(playerX, 120, playerZ);
+      this.sunMesh.lookAt(vx, vy, vz);
+      // Low sun: deep orange, larger-looking glow. High sun: warm white with a tighter halo.
+      const high = smoothstep(0.02, 0.42, sun.y);
+      this.sunDiscMat.color.copy(this.discLow).lerp(this.discHigh, high).multiplyScalar(lerp(1.15, 1.6, high));
+      this.sunDiscMat.opacity = 1 - rainBlend;
+      this.sunHaloMat.color.copy(this.haloLow).lerp(this.haloHigh, high).multiplyScalar(lerp(1.0, 0.55, high));
+      this.sunHaloMat.opacity = haloAlpha;
+      this.sunHalo.scale.setScalar(lerp(1.0, 0.7, high));
+      this.sunMesh.scale.setScalar(lerp(1.18, 1.0, high));
     }
 
     hemiLight.color.copy(this.tmpHemiSky);
     hemiLight.groundColor.copy(this.tmpHemiGround);
     hemiLight.intensity = lerp(a.hemiIntensity, b.hemiIntensity, t) * (1 - rainBlend * 0.22);
 
-    // Modulate lit skyscraper windows & neon bloom
+    // Lit skyscraper windows: faint by day, warm and bright once the city lights come on
+    const facadeGlow = lerp(0.16, 1.5, this.cityLightLevel);
     for (const mat of facadeMats) {
-      mat.emissiveIntensity = this.neonStrength * 0.92;
+      mat.emissiveIntensity = facadeGlow;
     }
     bloomStrengthSetter(lerp(a.bloomStrength, b.bloomStrength, t) + rainBlend * 0.06);
 
