@@ -291,16 +291,8 @@ export class CityMap {
     }
 
     // 4. Winding River (Cypress River in Leonida Bay / Fox River in Oshkosh)
-    for (let i = 0; i < this.riverPoints.length - 1; i++) {
-      const a = this.riverPoints[i];
-      const b = this.riverPoints[i + 1];
-      const d = distToSegment(x, y, a.x, a.y, b.x, b.y);
-      if (d <= this.riverHalfWidth) {
-        const edgeFrac = 1 - d / this.riverHalfWidth;
-        const depth = clamp(0.45 + edgeFrac * 2.8, 0.45, 3.2);
-        return { inWater: true, depth, kind: 'river' };
-      }
-    }
+    const riverDepth = this.getRiverDepthAt(x, y);
+    if (riverDepth > 0) return { inWater: true, depth: riverDepth, kind: 'river' };
 
     // 5. Park Ponds (Central Park, Menominee Park, South Park)
     const parksToCheck = this.extraParks.length > 0 ? [this.park, ...this.extraParks] : [this.park];
@@ -315,6 +307,91 @@ export class CityMap {
     }
 
     return { inWater: false, depth: 0, kind: 'none' };
+  }
+
+  /**
+   * Depth of the river at `(x, y)`, or 0 when the point is not in it. The river is a long
+   * polyline (the Fox River has ~180 points), so each piece is skipped unless the point is
+   * inside its padded bounding box.
+   */
+  private getRiverDepthAt(x: number, y: number): number {
+    const hw = this.riverHalfWidth;
+    const pts = this.riverPoints;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      if (x < Math.min(a.x, b.x) - hw || x > Math.max(a.x, b.x) + hw) continue;
+      if (y < Math.min(a.y, b.y) - hw || y > Math.max(a.y, b.y) + hw) continue;
+      const d = distToSegment(x, y, a.x, a.y, b.x, b.y);
+      if (d <= hw) {
+        const edgeFrac = 1 - d / hw;
+        return clamp(0.45 + edgeFrac * 2.8, 0.45, 3.2);
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * For a boat on the river: a point `lookahead` units further along the river's centre line, in
+   * whichever direction (downstream or upstream) the boat is facing, so the boat can steer for it
+   * and follow the bends. Null when the boat is not on the river or is pointed across it.
+   */
+  getRiverCourse(x: number, y: number, heading: number, lookahead: number): { x: number; y: number } | null {
+    const pts = this.riverPoints;
+    if (pts.length < 2) return null;
+    let bestI = -1;
+    let bestT = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      if (len2 < 1) continue;
+      const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / len2, 0, 1);
+      const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+      if (d < bestD) {
+        bestD = d;
+        bestI = i;
+        bestT = t;
+      }
+    }
+    if (bestI < 0 || bestD > this.riverHalfWidth + 10) return null;
+
+    const a = pts[bestI];
+    const b = pts[bestI + 1];
+    const segAngle = Math.atan2(b.y - a.y, b.x - a.x);
+    const downstream = Math.cos(heading - segAngle) >= 0;
+    const flowAngle = downstream ? segAngle : segAngle + Math.PI;
+    if (Math.abs(angleDiff(heading, flowAngle)) > 1.25) return null;
+
+    // Walk along the centre line from the boat's spot
+    let cx = a.x + (b.x - a.x) * bestT;
+    let cy = a.y + (b.y - a.y) * bestT;
+    let left = lookahead;
+    let i = downstream ? bestI + 1 : bestI;
+    const step = downstream ? 1 : -1;
+    let dirX = Math.cos(flowAngle);
+    let dirY = Math.sin(flowAngle);
+    while (left > 0 && i >= 0 && i < pts.length) {
+      const nx = pts[i].x;
+      const ny = pts[i].y;
+      const seg = Math.hypot(nx - cx, ny - cy);
+      if (seg >= left) {
+        return { x: cx + ((nx - cx) / seg) * left, y: cy + ((ny - cy) / seg) * left };
+      }
+      if (seg > 0.01) {
+        dirX = (nx - cx) / seg;
+        dirY = (ny - cy) / seg;
+      }
+      left -= seg;
+      cx = nx;
+      cy = ny;
+      i += step;
+    }
+    // Past the river's end (out into a lake): carry straight on.
+    return { x: cx + dirX * left, y: cy + dirY * left };
   }
 
   /**
@@ -356,16 +433,8 @@ export class CityMap {
       }
     }
 
-    for (let i = 0; i < this.riverPoints.length - 1; i++) {
-      const a = this.riverPoints[i];
-      const b = this.riverPoints[i + 1];
-      const d = distToSegment(x, y, a.x, a.y, b.x, b.y);
-      if (d <= this.riverHalfWidth) {
-        const edgeFrac = 1 - d / this.riverHalfWidth;
-        const depth = clamp(0.45 + edgeFrac * 2.8, 0.45, 3.2);
-        return { inWater: true, depth, kind: 'river' };
-      }
-    }
+    const riverDepth = this.getRiverDepthAt(x, y);
+    if (riverDepth > 0) return { inWater: true, depth: riverDepth, kind: 'river' };
 
     return { inWater: false, depth: 0, kind: 'none' };
   }

@@ -898,6 +898,45 @@ export function createFlowingRiverTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Flat ribbon (in the XZ plane, facing up) of half width `halfWidth` along a polyline. The texture
+ * runs along the river (u = distance / 700, matching the old per-leg strips) and across it (v 0..1).
+ */
+function buildRiverRibbonGeometry(points: { x: number; y: number }[], halfWidth: number): THREE.BufferGeometry {
+  const n = points.length;
+  const pos = new Float32Array(n * 2 * 3);
+  const uv = new Float32Array(n * 2 * 2);
+  let along = 0;
+  for (let i = 0; i < n; i++) {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(n - 1, i + 1)];
+    let tx = next.x - prev.x;
+    let ty = next.y - prev.y;
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl;
+    ty /= tl;
+    // Left/right of the direction of flow
+    const nx = -ty;
+    const ny = tx;
+    const p = points[i];
+    if (i > 0) along += Math.hypot(p.x - points[i - 1].x, p.y - points[i - 1].y);
+    pos.set([p.x + nx * halfWidth, 0, p.y + ny * halfWidth, p.x - nx * halfWidth, 0, p.y - ny * halfWidth], i * 6);
+    uv.set([along / 700, 1, along / 700, 0], i * 4);
+  }
+  const index: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    // Wound so the faces point up (+Y)
+    index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 /** Builds the winding river channel and raised arched concrete/steel bridges with underpass fish murals. */
 export function buildCypressRiverAndBridges(
   city: CityMap,
@@ -917,7 +956,16 @@ export function buildCypressRiverAndBridges(
   });
   const bankMat = new THREE.MeshStandardMaterial({ color: '#3b2f45', roughness: 0.9 });
 
-  for (let i = 0; i < riverPoints.length - 1; i++) {
+  // A long smooth river (the Fox River's ~180 points) is drawn as one continuous ribbon; a short
+  // river of a few straight legs (Cypress River) as one overlapping strip per leg.
+  if (riverPoints.length > 24) {
+    const bank = new THREE.Mesh(buildRiverRibbonGeometry(riverPoints, halfWidth + 22), bankMat);
+    bank.position.y = 0.18;
+    const channel = new THREE.Mesh(buildRiverRibbonGeometry(riverPoints, halfWidth), waterMat);
+    channel.position.y = 0.24;
+    group.add(bank, channel);
+  }
+  for (let i = 0; riverPoints.length <= 24 && i < riverPoints.length - 1; i++) {
     const a = riverPoints[i];
     const b = riverPoints[i + 1];
     const len = Math.hypot(b.x - a.x, b.y - a.y) + 60;

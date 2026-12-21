@@ -30,7 +30,7 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 - **Enter Vehicle / Board Boat / Enter Building / Talk / Sit / Buy:** `E` or `F`
 - **Attack / Fire / Throw:** Left Click or `J` (`Tab`, Scroll Wheel, or `1–8` to swap weapons)
 - **Sprint / Nitro Boost / Handbrake Drift:** `Shift` / `Space`
-- **Lane Assist Toggle:** `L`
+- **Lane Assist Toggle:** `L` (in a boat on the Fox River it steers you around the river's bends when you aren't steering)
 - **Phone & Campaign Contracts:** `P`
 - **City Map & Click-to-Drop GPS Pin:** `M`
 - **Live Radio:** `R` / `Shift+R` (`0` / `Shift+0` mute)
@@ -53,7 +53,7 @@ Walk up to any of the six planes on the EAA museum ramp and press `E` (or `USE`)
 ### Touch (iPad and phones)
 
 - **Move / Drive:** left-thumb joystick (it appears wherever your thumb lands in the lower-left)
-- **Driving a car by touch:** push up for gas and down to brake; steering only starts once your thumb moves clearly sideways and builds up smoothly. With Lane Assist on, the car follows the street and keeps its lane when you aren't steering, and the help fades out as you steer harder
+- **Driving a car or a boat by touch:** push up for gas and down to brake; steering only starts once your thumb moves clearly sideways and builds up smoothly. With Lane Assist on, the car follows the street and keeps its lane when you aren't steering, and the help fades out as you steer harder
 - **Look Around:** drag a finger anywhere on the 3D view
 - **Buttons (lower-right):** `ATTACK` (hold), `USE` to interact or enter vehicles, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view, `MAP` city map
 - **In a plane:** the stick sets throttle and turns; the big `CLIMB` button and `DIVE` above it replace the weapon buttons

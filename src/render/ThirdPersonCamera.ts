@@ -115,9 +115,38 @@ export class ThirdPersonCamera {
           vehicleKind === 'golf_cart' ||
           vehicleKind === 'cyber_truck';
         const isLow = vehicleKind === 'neon_coupe' || vehicleKind === 'exotic_hyper';
-        const hoodForward = isPlane ? 16 : isBike ? 3.5 : isVan ? 14 : isTall ? 8 : 7.5;
+        // Boats: from the helm seat, at eye height, looking over the windshield
+        const boatKind = vehicleKind === 'lake_runabout' || vehicleKind === 'pontoon_boat' ? vehicleKind : null;
+        const hoodForward = boatKind
+          ? boatKind === 'pontoon_boat'
+            ? -16
+            : 1
+          : isPlane
+            ? 16
+            : isBike
+              ? 3.5
+              : isVan
+                ? 14
+                : isTall
+                  ? 8
+                  : 7.5;
         const hoodY =
-          targetZ + (isPlane ? 36 : isBike ? 17.8 : isVan ? 21.8 : isTall ? 18.8 : isLow ? 14.6 : 16.2);
+          targetZ +
+          (boatKind
+            ? boatKind === 'pontoon_boat'
+              ? 27
+              : 24
+            : isPlane
+              ? 36
+              : isBike
+                ? 17.8
+                : isVan
+                  ? 21.8
+                  : isTall
+                    ? 18.8
+                    : isLow
+                      ? 14.6
+                      : 16.2);
 
         const lookFwdX = Math.cos(this.yaw);
         const lookFwdZ = Math.sin(this.yaw);

@@ -48,6 +48,8 @@ export interface VehicleVisual {
   wakeMesh?: THREE.Mesh;
   /** Rotating stern outboard propeller group (boats only). */
   boatPropeller?: THREE.Object3D;
+  /** Boats only: where the player's own avatar sits at the helm (its character origin). */
+  helmSeat?: THREE.Object3D;
   /** Airplanes only: nose propeller (spins about X), airframe and its parked nose-up tilt. */
   planePropeller?: THREE.Object3D;
   planeAirframe?: THREE.Object3D;
@@ -1565,80 +1567,182 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
   bodyGroup.add(headlightCone);
 
   const steeringWheel = new THREE.Group();
-  let seatX = 2;
-  let seatY = 5.4;
-  let seatZ = wid * 0.16;
+  // Where the player's avatar sits at the helm (character origin; see ThreeRenderer.syncJonJon).
+  const helmSeat = new THREE.Object3D();
+  const accentMat = new THREE.MeshStandardMaterial({ color: v.neonColor, roughness: 0.4, metalness: 0.2 });
+  const stainlessMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.95, roughness: 0.14 });
+  const gaugeMat = new THREE.MeshBasicMaterial({ color: '#fde68a' });
+  const gaugeBlueMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc' });
+
+  /** Bucket / captain's seat: pedestal, cushion (top at `topY`) and backrest facing +X. */
+  const addSeat = (x: number, z: number, floorY: number, topY: number, w = 6.6): void => {
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, topY - 2 - floorY, 10), aluminumMat);
+    pedestal.position.set(x, floorY + (topY - 2 - floorY) / 2, z);
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.2, w), creamVinylMat);
+    cushion.position.set(x, topY - 1.1, z);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.9, 7.2, w), creamVinylMat);
+    back.position.set(x - 3.4, topY + 3.2, z);
+    back.rotation.z = 0.16;
+    const piping = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, w + 0.2), accentMat);
+    piping.position.set(x - 3.0, topY + 2.4, z);
+    piping.rotation.z = 0.16;
+    bodyGroup.add(pedestal, cushion, back, piping);
+  };
+
+  /** Steering wheel with a hub and spokes; the spokes turn about the column (local X). */
+  const buildWheel = (radius: number): void => {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.32, 8, 22), darkTrimMat);
+    ring.rotation.y = Math.PI / 2;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.8, 10), stainlessMat);
+    hub.rotation.z = Math.PI / 2;
+    steeringWheel.add(ring, hub);
+    for (let s = 0; s < 3; s++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.3, radius * 2 - 0.4, 0.3), stainlessMat);
+      spoke.rotation.x = (s / 3) * Math.PI;
+      steeringWheel.add(spoke);
+    }
+  };
+
+  let seatX: number;
+  let seatTop: number;
+  let seatZ: number;
 
   if (isPontoon) {
     // Triple brushed-aluminum pontoon logs under a planked timber lounge deck
     for (const pz of [-wid * 0.38, 0, wid * 0.38]) {
-      const log = new THREE.Mesh(
-        new THREE.CylinderGeometry(3.2, 3.2, len * 0.92, 12),
-        aluminumMat,
-      );
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, len * 0.92, 14), aluminumMat);
       log.rotation.z = Math.PI / 2;
       log.position.set(0, 1.4, pz);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 6.2, 12), aluminumMat);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 6.2, 14), aluminumMat);
       cone.rotation.z = -Math.PI / 2;
       cone.position.set(halfL * 0.92 + 3.0, 1.4, pz);
-      bodyGroup.add(log, cone);
+      const strake = new THREE.Mesh(new THREE.BoxGeometry(len * 0.9, 0.5, 0.5), darkTrimMat);
+      strake.position.set(0, 0.2, pz);
+      bodyGroup.add(log, cone, strake);
     }
 
+    const floorY = 5.3;
     const deck = new THREE.Mesh(new THREE.BoxGeometry(len * 0.92, 1.4, wid * 0.96), teakDeckMat);
-    deck.position.set(-1, 4.6, 0);
+    deck.position.set(-1, floorY - 0.7, 0);
     deck.castShadow = true;
     deck.receiveShadow = true;
-    bodyGroup.add(deck);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(len * 0.93, 1.6, wid * 0.97), darkTrimMat);
+    skirt.position.set(-1, floorY - 2.0, 0);
+    bodyGroup.add(deck, skirt);
 
-    // Painted aluminum fence panels & rails around deck perimeter
-    const wallH = 5.6;
-    const fenceFront = new THREE.Mesh(new THREE.BoxGeometry(1.4, wallH, wid * 0.88), chassisMat);
-    fenceFront.position.set(halfL * 0.84, 4.6 + wallH / 2, 0);
-    const fenceBack = new THREE.Mesh(new THREE.BoxGeometry(1.4, wallH, wid * 0.88), chassisMat);
-    fenceBack.position.set(-halfL * 0.92, 4.6 + wallH / 2, 0);
-    const fenceL = new THREE.Mesh(new THREE.BoxGeometry(len * 0.84, wallH, 1.4), chassisMat);
-    fenceL.position.set(-1, 4.6 + wallH / 2, -wid * 0.45);
-    const fenceR = fenceL.clone();
-    fenceR.position.z = wid * 0.45;
-    bodyGroup.add(fenceFront, fenceBack, fenceL, fenceR);
-
-    // Cream lounge benches along port, starboard & bow + cooler
+    // Waist-high painted fence panels with a white top rail; gates at the bow and stern
+    const fenceH = 9;
+    const fenceY = floorY + fenceH / 2;
+    const sideLen = len * 0.86;
+    const sideX = -1.5;
     for (const sz of [-1, 1]) {
-      const sofa = new THREE.Mesh(new THREE.BoxGeometry(len * 0.56, 4.2, 6.2), creamVinylMat);
-      sofa.position.set(4, 7.2, sz * (wid * 0.31));
-      bodyGroup.add(sofa);
+      const side = new THREE.Mesh(new THREE.BoxGeometry(sideLen, fenceH, 0.9), chassisMat);
+      side.position.set(sideX, fenceY, sz * wid * 0.46);
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, sideLen, 8), stainlessMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(sideX, floorY + fenceH + 0.3, sz * wid * 0.46);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(sideLen, 1.0, 1.0), accentMat);
+      stripe.position.set(sideX, floorY + fenceH - 2.2, sz * wid * 0.46);
+      bodyGroup.add(side, rail, stripe);
     }
-    const cooler = new THREE.Mesh(new THREE.BoxGeometry(6.5, 4.2, 9.2), whiteFiberglassMat);
-    cooler.position.set(halfL * 0.54, 7.2, -wid * 0.14);
-    bodyGroup.add(cooler);
+    const endPanelW = wid * 0.92 * 0.5 - 4.5;
+    for (const ex of [sideX + sideLen / 2, sideX - sideLen / 2]) {
+      for (const sz of [-1, 1]) {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.9, fenceH, endPanelW), chassisMat);
+        panel.position.set(ex, fenceY, sz * (4.5 + endPanelW / 2));
+        const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, endPanelW, 8), stainlessMat);
+        rail.rotation.x = Math.PI / 2;
+        rail.position.set(ex, floorY + fenceH + 0.3, sz * (4.5 + endPanelW / 2));
+        bodyGroup.add(panel, rail);
+      }
+    }
 
-    // Helm pedestal + windshield + captain wheel on starboard aft
-    const helm = new THREE.Mesh(new THREE.BoxGeometry(7.2, 8.2, 7.6), whiteFiberglassMat);
-    helm.position.set(-2, 9.2, wid * 0.19);
-    const wind = new THREE.Mesh(new THREE.BoxGeometry(1.0, 4.8, 7.4), boatGlassMat);
-    wind.position.set(1.2, 14.8, wid * 0.19);
-    wind.rotation.z = 0.25;
-    bodyGroup.add(helm, wind);
+    // Lounge: long sofa along port, shorter one along starboard (ahead of the helm), bow bench
+    const sofaTop = floorY + 5.6;
+    const addSofa = (x0: number, x1: number, z: number, facing: 1 | -1): void => {
+      const lenS = x1 - x0;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(lenS, sofaTop - floorY - 1.4, 6.4), whiteFiberglassMat);
+      base.position.set((x0 + x1) / 2, floorY + (sofaTop - floorY - 1.4) / 2, z);
+      const cushion = new THREE.Mesh(new THREE.BoxGeometry(lenS, 1.4, 6.6), creamVinylMat);
+      cushion.position.set((x0 + x1) / 2, sofaTop - 0.7, z);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(lenS, 6.4, 1.8), creamVinylMat);
+      back.position.set((x0 + x1) / 2, sofaTop + 3.0, z - facing * 3.0);
+      const bolster = new THREE.Mesh(new THREE.BoxGeometry(lenS, 0.9, 2.0), accentMat);
+      bolster.position.set((x0 + x1) / 2, sofaTop + 1.6, z - facing * 2.9);
+      bodyGroup.add(base, cushion, back, bolster);
+    };
+    addSofa(-12, 24, -wid * 0.33, 1);
+    addSofa(2, 24, wid * 0.33, -1);
+    const bowBench = new THREE.Mesh(new THREE.BoxGeometry(5.6, sofaTop - floorY, 9), creamVinylMat);
+    bowBench.position.set(26.5, floorY + (sofaTop - floorY) / 2, 0);
+    bodyGroup.add(bowBench);
 
-    seatX = -8.5;
-    seatY = 6.8;
-    seatZ = wid * 0.19;
+    // Pedestal table in the middle of the lounge + cooler
+    const tablePost = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 6, 8), aluminumMat);
+    tablePost.position.set(10, floorY + 3, 0);
+    const tableTop = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.7, 18), teakDeckMat);
+    tableTop.position.set(10, floorY + 6.2, 0);
+    const cooler = new THREE.Mesh(new THREE.BoxGeometry(5.5, 4.4, 8.2), whiteFiberglassMat);
+    cooler.position.set(-8, floorY + 2.2, -1);
+    const coolerLid = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.8, 8.4), accentMat);
+    coolerLid.position.set(-8, floorY + 4.6, -1);
+    bodyGroup.add(tablePost, tableTop, cooler, coolerLid);
 
-    // Retractable canvas Bimini sunshade canopy over rear half of pontoon
+    // Helm console on starboard aft, captain's chair behind it
+    const consoleX = -12;
+    const consoleZ = wid * 0.3;
+    const consoleTop = floorY + 9.6;
+    const helm = new THREE.Mesh(new THREE.BoxGeometry(6.2, consoleTop - floorY, 8.4), whiteFiberglassMat);
+    helm.position.set(consoleX, floorY + (consoleTop - floorY) / 2, consoleZ);
+    const dashFace = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.6, 7.6), darkTrimMat);
+    dashFace.position.set(consoleX - 0.6, consoleTop + 0.6, consoleZ);
+    dashFace.rotation.z = 0.35;
+    const wind = new THREE.Mesh(new THREE.BoxGeometry(0.6, 5.4, 8.0), boatGlassMat);
+    wind.position.set(consoleX + 2.6, consoleTop + 2.8, consoleZ);
+    wind.rotation.z = 0.32;
+    bodyGroup.add(helm, dashFace, wind);
+    for (let g = 0; g < 3; g++) {
+      const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.75, 14), g === 1 ? gaugeBlueMat : gaugeMat);
+      gauge.position.set(consoleX - 1.1, consoleTop + 1.0, consoleZ - 2.4 + g * 2.4);
+      gauge.rotation.order = 'ZYX';
+      gauge.rotation.y = -Math.PI / 2;
+      gauge.rotation.z = 0.35;
+      bodyGroup.add(gauge);
+    }
+
+    seatX = -21.5;
+    seatTop = floorY + 6.2;
+    seatZ = consoleZ;
+    addSeat(seatX - 0.6, seatZ, floorY, seatTop, 7);
+    steeringWheel.position.set(consoleX - 3.6, consoleTop - 0.8, consoleZ);
+    steeringWheel.rotation.z = -0.5;
+    buildWheel(2.2);
+
+    // Bimini sunshade over the front lounge (the helm stays open to the sky)
     const canopyMat = new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.72, side: THREE.DoubleSide });
-    const bimini = new THREE.Mesh(new THREE.BoxGeometry(len * 0.44, 0.9, wid * 0.88), canopyMat);
-    bimini.position.set(-halfL * 0.28, 22.8, 0);
+    const biminiY = floorY + 25;
+    const bimini = new THREE.Mesh(new THREE.BoxGeometry(26, 0.8, wid * 0.9), canopyMat);
+    bimini.position.set(11, biminiY, 0);
     bimini.castShadow = true;
-    bodyGroup.add(bimini);
-    for (const px of [-halfL * 0.66, halfL * 0.04]) {
-      for (const pz of [-wid * 0.41, wid * 0.41]) {
-        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 13.5, 6), aluminumMat);
-        strut.position.set(px, 16.0, pz);
+    const valance = new THREE.Mesh(new THREE.BoxGeometry(26.4, 1.8, wid * 0.92), canopyMat);
+    valance.position.set(11, biminiY - 1.2, 0);
+    bodyGroup.add(bimini, valance);
+    for (const px of [-1.5, 23.5]) {
+      for (const pz of [-wid * 0.44, wid * 0.44]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, biminiY - floorY - fenceH, 6), stainlessMat);
+        strut.position.set(px, floorY + fenceH + (biminiY - floorY - fenceH) / 2, pz);
         bodyGroup.add(strut);
       }
     }
+
+    // Swim ladder off the stern
+    for (const sz of [-1.6, 1.6]) {
+      const ladderRail = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 9, 6), stainlessMat);
+      ladderRail.position.set(-halfL * 0.95, floorY - 1.5, -wid * 0.25 + sz);
+      bodyGroup.add(ladderRail);
+    }
   } else {
-    // Pointed V-Hull Sport Runabout extruded horizontally along X axis
+    // Pointed V-hull bowrider, extruded along X, with an open cockpit you can see into
     const hullShape = new THREE.Shape();
     hullShape.moveTo(-halfL + 1.5, -wid * 0.42);
     hullShape.lineTo(halfL * 0.28, -wid * 0.48);
@@ -1647,79 +1751,189 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
     hullShape.lineTo(-halfL + 1.5, wid * 0.42);
     hullShape.closePath();
 
-    const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
-      depth: 7.4,
+    // Cockpit opening: everything from the transom to just behind the windshield
+    const cockpitAft = -halfL + 4;
+    const cockpitFwd = halfL * 0.44;
+    const cockpit = new THREE.Path();
+    cockpit.moveTo(cockpitAft, -wid * 0.36);
+    cockpit.lineTo(halfL * 0.28, -wid * 0.405);
+    cockpit.lineTo(cockpitFwd, -wid * 0.34);
+    cockpit.lineTo(cockpitFwd, wid * 0.34);
+    cockpit.lineTo(halfL * 0.28, wid * 0.405);
+    cockpit.lineTo(cockpitAft, wid * 0.36);
+    cockpit.closePath();
+    const openShape = new THREE.Shape(hullShape.getPoints(24));
+    openShape.holes.push(cockpit);
+
+    /** Extruded hull band between `y0` and `y0 + depth`, scaled out a little for trim lines. */
+    const band = (depth: number, y0: number, mat: THREE.Material, grow = 1, bevel = 0.5): THREE.Mesh => {
+      const geo = new THREE.ExtrudeGeometry(openShape, {
+        depth,
+        bevelEnabled: bevel > 0,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 2,
+        curveSegments: 12,
+      });
+      geo.rotateX(-Math.PI / 2);
+      geo.scale(grow, 1, 1 + (grow - 1) * 2.2);
+      geo.translate(0, y0, 0);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      bodyGroup.add(mesh);
+      return mesh;
+    };
+
+    // Solid lower hull below the cockpit floor, open upper hull around it
+    const lowerGeo = new THREE.ExtrudeGeometry(hullShape, {
+      depth: 0.4,
       bevelEnabled: true,
-      bevelThickness: 1.4,
-      bevelSize: 1.1,
+      bevelThickness: 1.0,
+      bevelSize: 1.0,
       bevelSegments: 3,
-      curveSegments: 10,
+      curveSegments: 12,
     });
-    hullGeo.rotateX(-Math.PI / 2);
-    hullGeo.translate(0, 1.2, 0);
-    const hullMesh = new THREE.Mesh(hullGeo, chassisMat);
-    hullMesh.castShadow = true;
-    hullMesh.receiveShadow = true;
-    bodyGroup.add(hullMesh);
+    lowerGeo.rotateX(-Math.PI / 2);
+    lowerGeo.translate(0, 1.2, 0);
+    const lowerHull = new THREE.Mesh(lowerGeo, chassisMat);
+    lowerHull.castShadow = true;
+    lowerHull.receiveShadow = true;
+    bodyGroup.add(lowerHull);
+    band(5.4, 3.0, chassisMat, 1, 1.0);
+    // White gunwale cap, dark rub rail and a contrasting accent stripe along the topsides
+    band(1.0, 9.0, whiteFiberglassMat, 1.0, 0.6);
+    band(0.7, 8.3, darkTrimMat, 1.03, 0.3);
+    band(0.9, 4.4, accentMat, 1.022, 0.2);
 
-    // Crisp white gunwale collar + inlaid teak bow sun-deck
-    const capGeo = new THREE.ExtrudeGeometry(hullShape, {
-      depth: 1.5,
-      bevelEnabled: true,
-      bevelThickness: 0.55,
-      bevelSize: 0.6,
-      bevelSegments: 2,
-      curveSegments: 10,
-    });
-    capGeo.rotateX(-Math.PI / 2);
-    capGeo.translate(0, 8.6, 0);
-    const capMesh = new THREE.Mesh(capGeo, whiteFiberglassMat);
-    bodyGroup.add(capMesh);
-
-    const bowInlay = new THREE.Mesh(new THREE.BoxGeometry(len * 0.32, 0.7, wid * 0.46), teakDeckMat);
-    bowInlay.position.set(halfL * 0.46, 10.2, 0);
-    const cockpitFloor = new THREE.Mesh(new THREE.BoxGeometry(len * 0.46, 0.8, wid * 0.68), teakDeckMat);
-    cockpitFloor.position.set(-2.5, 9.8, 0);
-    const sternPad = new THREE.Mesh(new THREE.BoxGeometry(len * 0.2, 2.2, wid * 0.72), creamVinylMat);
-    sternPad.position.set(-halfL * 0.68, 10.6, 0);
-    bodyGroup.add(bowInlay, cockpitFloor, sternPad);
-
-    // Wrap-around curved marine glass windshield & dashboard
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(5.5, 3.2, wid * 0.74), darkTrimMat);
-    dash.position.set(7.5, 11.2, 0);
-    const winFront = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.8, wid * 0.72), boatGlassMat);
-    winFront.position.set(8.6, 13.8, 0);
-    winFront.rotation.z = 0.42;
-    bodyGroup.add(dash, winFront);
+    // Bow deck over the closed forepeak, with a teak inlay, stainless bow rails and cleats
+    const bowDeck = new THREE.Mesh(new THREE.BoxGeometry(halfL - cockpitFwd - 2, 0.7, wid * 0.5), teakDeckMat);
+    bowDeck.position.set((cockpitFwd + halfL) / 2 - 2, 10.6, 0);
+    bodyGroup.add(bowDeck);
     for (const sz of [-1, 1]) {
-      const winSide = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.2, 0.9), boatGlassMat);
-      winSide.position.set(3.2, 13.4, sz * (wid * 0.36));
-      const bolster = new THREE.Mesh(new THREE.BoxGeometry(6.2, 4.0, 5.2), creamVinylMat);
-      bolster.position.set(1.5, 11.4, sz * (wid * 0.22));
-      bodyGroup.add(winSide, bolster);
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, halfL * 0.62, 8), stainlessMat);
+      rail.rotation.z = Math.PI / 2;
+      rail.rotation.y = sz * 0.32;
+      rail.position.set(halfL * 0.66, 13.4, sz * wid * 0.28);
+      bodyGroup.add(rail);
+      for (const sx of [halfL * 0.4, halfL * 0.66, halfL * 0.9]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 3.2, 6), stainlessMat);
+        const zAt = sz * wid * (0.28 + (0.66 - sx / halfL) * 0.3);
+        post.position.set(sx, 11.8, zAt);
+        bodyGroup.add(post);
+      }
+      const cleat = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 0.7), stainlessMat);
+      cleat.position.set(-halfL + 5, 10.6, sz * wid * 0.38);
+      bodyGroup.add(cleat);
     }
 
-    seatX = 0.8;
-    seatY = 8.4;
-    seatZ = wid * 0.22;
+    // Cockpit floor (teak) and the stern bench across the transom
+    const floorY = 3.2;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(cockpitFwd - cockpitAft, 0.6, wid * 0.74), teakDeckMat);
+    floor.position.set((cockpitFwd + cockpitAft) / 2, floorY - 0.3, 0);
+    floor.receiveShadow = true;
+    bodyGroup.add(floor);
+    const benchTop = floorY + 5.4;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(6.6, benchTop - floorY, wid * 0.68), creamVinylMat);
+    bench.position.set(cockpitAft + 3.4, floorY + (benchTop - floorY) / 2, 0);
+    const benchBack = new THREE.Mesh(new THREE.BoxGeometry(2.0, 6.4, wid * 0.7), creamVinylMat);
+    benchBack.position.set(cockpitAft + 0.9, benchTop + 2.4, 0);
+    benchBack.rotation.z = 0.12;
+    const benchPiping = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.8, wid * 0.71), accentMat);
+    benchPiping.position.set(cockpitAft + 1.1, benchTop + 1.4, 0);
+    bodyGroup.add(bench, benchBack, benchPiping);
+
+    // Helm console (starboard) with gauges, port console, split windshield with a walk-through
+    const consoleX0 = cockpitFwd - 6.5;
+    const consoleTop = floorY + 9.6;
+    for (const sz of [-1, 1]) {
+      const console = new THREE.Mesh(new THREE.BoxGeometry(6.5, consoleTop - floorY, wid * 0.27), whiteFiberglassMat);
+      console.position.set(consoleX0 + 3.25, floorY + (consoleTop - floorY) / 2, sz * wid * 0.215);
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.6, wid * 0.26), darkTrimMat);
+      dash.position.set(consoleX0 + 1.6, consoleTop + 0.3, sz * wid * 0.215);
+      dash.rotation.z = 0.32;
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 6.2, wid * 0.3), boatGlassMat);
+      pane.position.set(cockpitFwd - 1.2, consoleTop + 2.4, sz * wid * 0.215);
+      pane.rotation.z = 0.5;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.5, wid * 0.31), stainlessMat);
+      frame.position.set(cockpitFwd - 2.7, consoleTop + 5.0, sz * wid * 0.215);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(5.2, 5.0, 0.45), boatGlassMat);
+      wing.position.set(cockpitFwd - 3.6, consoleTop + 2.0, sz * wid * 0.36);
+      wing.rotation.y = -sz * 0.18;
+      bodyGroup.add(console, dash, pane, frame, wing);
+    }
+    for (let g = 0; g < 3; g++) {
+      const gauge = new THREE.Mesh(new THREE.CircleGeometry(0.7, 14), g === 1 ? gaugeBlueMat : gaugeMat);
+      gauge.position.set(consoleX0 + 0.3, consoleTop + 0.95, wid * 0.215 - 2.2 + g * 2.2);
+      gauge.rotation.order = 'ZYX';
+      gauge.rotation.y = -Math.PI / 2;
+      gauge.rotation.z = 0.32;
+      bodyGroup.add(gauge);
+    }
+    const throttleLever = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.6, 0.5), stainlessMat);
+    throttleLever.position.set(consoleX0 + 2.2, consoleTop + 1.3, wid * 0.33);
+    throttleLever.rotation.z = 0.4;
+    const throttleKnob = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), darkTrimMat);
+    throttleKnob.position.set(consoleX0 + 1.7, consoleTop + 2.5, wid * 0.33);
+    bodyGroup.add(throttleLever, throttleKnob);
+
+    // Helm and passenger bucket seats
+    seatX = consoleX0 - 7.6;
+    seatTop = floorY + 6.0;
+    seatZ = wid * 0.215;
+    addSeat(seatX - 0.6, seatZ, floorY, seatTop);
+    addSeat(seatX - 0.6, -seatZ, floorY, seatTop);
+    steeringWheel.position.set(consoleX0 - 0.4, consoleTop + 0.2, seatZ);
+    steeringWheel.rotation.z = -0.55;
+    buildWheel(2.3);
+
+    // Swim platform and boarding ladder at the stern
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.8, wid * 0.7), teakDeckMat);
+    platform.position.set(-halfL - 0.8, 2.4, 0);
+    bodyGroup.add(platform);
+    for (const lz of [-wid * 0.24, -wid * 0.24 + 3.2]) {
+      const ladderRail = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 5.4, 6), stainlessMat);
+      ladderRail.position.set(-halfL - 1.6, 4.8, lz);
+      bodyGroup.add(ladderRail);
+    }
+    // Ski-tow pylon / flag staff on the stern deck
+    const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 9, 6), stainlessMat);
+    staff.position.set(-halfL + 2.2, 14.5, wid * 0.32);
+    const flag = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 2.8),
+      new THREE.MeshStandardMaterial({ color: v.neonColor, side: THREE.DoubleSide, roughness: 0.8 }),
+    );
+    flag.position.set(-halfL - 0.1, 17.6, wid * 0.32);
+    bodyGroup.add(staff, flag);
   }
 
-  // Marine steering wheel aligned with helm seat
-  steeringWheel.position.set(seatX + 4.8, seatY + 3.2, seatZ);
-  steeringWheel.rotation.z = 0.45;
-  const swRing = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.22, 6, 14), aluminumMat);
-  swRing.rotation.y = Math.PI / 2;
-  const swSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.3, 2.8), aluminumMat);
-  steeringWheel.add(swRing, swSpoke);
   bodyGroup.add(steeringWheel);
+  // Character origin sits this far below the seat cushion (hips just above it, feet on the floor).
+  // armRaise: how far forward the arms swing (from hanging straight down) to reach the wheel rim.
+  helmSeat.position.set(seatX, seatTop - 10.6, seatZ);
+  const shoulderY = seatTop - 10.6 + 19.55;
+  helmSeat.userData.armRaise = Math.atan2(steeringWheel.position.x - seatX, shoulderY - steeringWheel.position.y);
+  bodyGroup.add(helmSeat);
 
-  // Rear outboard engine cowling + spinning 3-blade brass/silver propeller!
-  const outboard = new THREE.Mesh(new THREE.BoxGeometry(5.8, 6.8, 5.2), darkTrimMat);
-  outboard.position.set(-halfL - 2.2, 9.6, 0);
-  const leg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 7.6, 1.8), darkTrimMat);
-  leg.position.set(-halfL - 2.6, 4.2, 0);
+  // Outboard engine: tall cowling with an accent band, leg and spinning 3-blade propeller
+  const outboard = new THREE.Group();
+  const cowlMat = new THREE.MeshPhysicalMaterial({ color: '#cbd5e1', roughness: 0.3, metalness: 0.25, clearcoat: 0.8 });
+  const cowl = new THREE.Mesh(new THREE.BoxGeometry(5.6, 6.4, 4.8), cowlMat);
+  cowl.position.set(0, 10.4, 0);
+  const cowlTop = new THREE.Mesh(new THREE.SphereGeometry(2.9, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cowlMat);
+  cowlTop.scale.set(1, 0.5, 0.85);
+  cowlTop.position.set(0, 13.6, 0);
+  const cowlBand = new THREE.Mesh(new THREE.BoxGeometry(5.7, 1.0, 4.9), accentMat);
+  cowlBand.position.set(0, 11.2, 0);
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 9.2, 1.8), darkTrimMat);
+  leg.position.set(-0.5, 4.2, 0);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.4, 3.2), darkTrimMat);
+  plate.position.set(-0.6, 1.8, 0);
+  outboard.add(cowl, cowlTop, cowlBand, leg, plate);
+  outboard.position.set(-halfL - (isPontoon ? 1.4 : 3.2), 0, 0);
+  bodyGroup.add(outboard);
   const boatPropeller = new THREE.Group();
-  boatPropeller.position.set(-halfL - 4.4, 1.2, 0);
+  boatPropeller.position.set(-halfL - (isPontoon ? 3.4 : 5.2), 1.2, 0);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 1.8, 8), aluminumMat);
   hub.rotation.z = Math.PI / 2;
   boatPropeller.add(hub);
@@ -1731,35 +1945,27 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
     blade.rotation.x = a;
     boatPropeller.add(blade);
   }
-  bodyGroup.add(outboard, leg, boatPropeller);
+  bodyGroup.add(boatPropeller);
 
-  // Port red (-Z), Starboard green (+Z) nav lights & stern white mast beacon
-  const navRed = new THREE.Mesh(
-    new THREE.SphereGeometry(0.75, 8, 6),
-    new THREE.MeshBasicMaterial({ color: '#ef4444' }),
-  );
-  navRed.position.set(halfL * 0.72, 10.6, -wid * 0.24);
-  const navGreen = new THREE.Mesh(
-    new THREE.SphereGeometry(0.75, 8, 6),
-    new THREE.MeshBasicMaterial({ color: '#22c55e' }),
-  );
-  navGreen.position.set(halfL * 0.72, 10.6, wid * 0.24);
-  const sternMast = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 7.5, 6), aluminumMat);
-  sternMast.position.set(-halfL * 0.85, 14.0, -wid * 0.34);
-  const sternLight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.85, 8, 6),
-    new THREE.MeshBasicMaterial({ color: '#fef9c3' }),
-  );
-  sternLight.position.set(-halfL * 0.85, 17.8, -wid * 0.34);
+  // Port red (-Z), Starboard green (+Z) nav lights & stern white all-round light
+  const navY = isPontoon ? 15.0 : 11.2;
+  const navRed = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), new THREE.MeshBasicMaterial({ color: '#ef4444' }));
+  navRed.position.set(halfL * 0.78, navY, -wid * (isPontoon ? 0.42 : 0.2));
+  const navGreen = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), new THREE.MeshBasicMaterial({ color: '#22c55e' }));
+  navGreen.position.set(halfL * 0.78, navY, wid * (isPontoon ? 0.42 : 0.2));
+  const sternMast = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 9, 6), aluminumMat);
+  sternMast.position.set(-halfL * 0.85, (isPontoon ? 14.3 : 10.6) + 4.5, -wid * 0.34);
+  const sternLight = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 6), new THREE.MeshBasicMaterial({ color: '#fef9c3' }));
+  sternLight.position.set(-halfL * 0.85, (isPontoon ? 14.3 : 10.6) + 9.2, -wid * 0.34);
   bodyGroup.add(navRed, navGreen, sternMast, sternLight);
 
-  // Seated 3D Adult Captain (`driverGroup`) wired to `syncVehicleDriverVisual`
+  // Stand-in captain for anyone but the player (the player's own avatar sits at the helm instead)
   const civPaletteIndex = Math.abs(Math.floor(v.x * 7 + v.y * 13)) % ADULT_ARCHETYPES.length;
   const arch = ADULT_ARCHETYPES[civPaletteIndex];
   const isPlayer = v.driver === 'player';
   const driverGroup = new THREE.Group();
-  driverGroup.position.set(seatX, seatY, seatZ);
-  driverGroup.scale.setScalar(0.88);
+  driverGroup.position.set(seatX, seatTop - 0.4, seatZ);
+  driverGroup.scale.setScalar(2.5);
   const driverJacketMat = new THREE.MeshStandardMaterial({
     color: isPlayer ? '#0f4c5c' : arch.jacket,
     roughness: 0.62,
@@ -1800,15 +2006,14 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
   const handGeo = new THREE.SphereGeometry(0.62, 6, 6);
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(armGeo, driverJacketMat);
-    arm.position.set(2.1, 3.1, side * 2.15);
-    arm.rotation.z = -1.28;
-    arm.rotation.y = side * 0.22;
+    arm.position.set(1.4, 3.1, side * 1.3);
+    arm.rotation.z = -1.1;
     const hand = new THREE.Mesh(handGeo, driverSkinMat);
-    hand.position.set(4.1, 2.65, side * 1.45);
+    hand.position.set(3.0, 2.3, side * 0.9);
     driverGroup.add(arm, hand);
   }
   driverGroup.add(torso, shirtFront, neck, head, hair, shades);
-  driverGroup.visible = v.driver !== 'none' && !v.wrecked;
+  driverGroup.visible = v.driver !== 'none' && v.driver !== 'player' && !v.wrecked;
   bodyGroup.add(driverGroup);
 
   // Frothy white V-wake ribbon behind the stern
@@ -1869,6 +2074,7 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
     steeringWheel,
     wakeMesh,
     boatPropeller,
+    helmSeat,
     lastDriverMode: v.driver,
     civPaletteIndex,
     wheelSpin: 0,

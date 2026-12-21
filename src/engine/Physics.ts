@@ -38,6 +38,10 @@ export const PLAYER_RADIUS = 12;
 
 /** Steering input at which lane assist has fully handed control back to the player. */
 const LANE_ASSIST_FADE = 0.3;
+/** Boats on the river top out at this share of their open-lake speed, so the bends stay easy. */
+const RIVER_SPEED_FACTOR = 0.72;
+/** Steering input at which the boat's river assist has handed control back to the player. */
+const RIVER_ASSIST_FADE = 0.35;
 
 export function getVehicleCollisionRadius(vehicle: VehicleEntity): number {
   const spec = VEHICLE_SPECS[vehicle.kind];
@@ -128,7 +132,9 @@ function stepBoatPhysics(
 
     const damagePenalty = v.health < spec.maxHealth * 0.35 ? 0.8 : 1;
     const boosting = ctrl.boost && v.nitro > 4 && ctrl.throttle > 0;
-    const maxFwd = spec.maxSpeed * speedBonus * damagePenalty * (boosting ? 1.28 : 1);
+    const onRiver = city.getNavigableWaterAt(v.x, v.y).kind === 'river';
+    const riverPenalty = onRiver ? RIVER_SPEED_FACTOR : 1;
+    const maxFwd = spec.maxSpeed * speedBonus * damagePenalty * riverPenalty * (boosting ? 1.28 : 1);
 
     if (boosting) {
       v.nitro = Math.max(0, v.nitro - 24 * nitroDrain * dt);
@@ -136,6 +142,7 @@ function stepBoatPhysics(
       v.nitro = Math.min(100, v.nitro + 12 * dt);
     }
 
+    const fwdBefore = forwardVel;
     if (ctrl.throttle > 0.05) {
       forwardVel += ctrl.throttle * spec.acceleration * speedBonus * damagePenalty * (boosting ? 1.45 : 1) * dt;
     } else if (ctrl.throttle < -0.05) {
@@ -153,14 +160,43 @@ function stepBoatPhysics(
       forwardVel *= Math.exp(-2.6 * dt);
     }
 
-    forwardVel = clamp(forwardVel, -spec.reverseSpeed, maxFwd);
+    // Coming off the lake (or off nitro) faster than the river allows, the boat eases down
+    // instead of stopping dead at the new limit.
+    if (forwardVel > maxFwd) {
+      forwardVel =
+        fwdBefore > maxFwd ? maxFwd + (fwdBefore - maxFwd) * Math.exp(-2.4 * dt) : maxFwd;
+    }
+    forwardVel = Math.max(forwardVel, -spec.reverseSpeed);
 
     // Thrust-assisted marine rudder response even at low marina docking speeds
     const thrustSteer = Math.abs(ctrl.throttle) > 0.05 ? 0.48 : 0.16;
     const steerAuthority = Math.max(thrustSteer, clamp(Math.abs(forwardVel) / 85, 0, 1));
     const dirSign = forwardVel >= -8 ? 1 : -1;
-    v.steerAngle = ctrl.steer * 0.55;
-    v.angle += ctrl.steer * spec.turnRate * steerAuthority * dirSign * dt;
+
+    // River assist (with Lane Assist on): hands off, the boat follows the river's bends by steering
+    // for a point a little way ahead on its centre line. Steering yourself fades the help out.
+    let steer = ctrl.steer;
+    const steerMag = Math.abs(ctrl.steer);
+    if (
+      ctrl.laneAssist &&
+      v.driver === 'player' &&
+      onRiver &&
+      steerMag < RIVER_ASSIST_FADE &&
+      !ctrl.handbrake &&
+      forwardVel > 40 &&
+      ctrl.throttle >= -0.05
+    ) {
+      const aim = city.getRiverCourse(v.x, v.y, v.angle, Math.max(150, forwardVel * 0.8));
+      if (aim) {
+        const correction = angleDiff(v.angle, Math.atan2(aim.y - v.y, aim.x - v.x));
+        const assist = clamp(correction * 2.4, -0.9, 0.9);
+        const hold = 1 - steerMag / RIVER_ASSIST_FADE;
+        steer = clamp(ctrl.steer + assist * hold * hold, -1, 1);
+      }
+    }
+
+    v.steerAngle = steer * 0.55;
+    v.angle += steer * spec.turnRate * steerAuthority * dirSign * dt;
 
     lateralVel *= Math.exp(-spec.grip * dt);
 

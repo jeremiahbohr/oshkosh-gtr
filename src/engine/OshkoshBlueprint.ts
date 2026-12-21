@@ -29,11 +29,22 @@ import type {
 } from '../shared/types';
 import { type CityBlueprintData, distToSegment } from './CityBlueprints';
 import { addFoxValleyCampus } from './FoxValleyCampus';
+import { buildFoxRiverPoints } from './FoxRiverPath';
 
 export const OSHKOSH_WIDTH = 9200;
 export const OSHKOSH_HEIGHT = 7000;
 
-export const OSHKOSH_RIVER_POINTS: Vec2[] = [
+/** Smooth diagonal Fox River course through every river bridge (see FoxRiverPath). */
+export const OSHKOSH_RIVER_POINTS: Vec2[] = buildFoxRiverPoints();
+export const OSHKOSH_RIVER_HALF_WIDTH = 108;
+
+/**
+ * The river's old right-angle course. The procedural fill below still steers clear of it so the
+ * city keeps exactly the same buildings and trees it always had (the fill draws from one random
+ * sequence, so any change would reshuffle every block). Nothing that fill places sits in the new
+ * river; see the check after the fill.
+ */
+const LAYOUT_RIVER_POINTS: Vec2[] = [
   { x: 2780, y: 1660 },
   { x: 2840, y: 2200 },
   { x: 2880, y: 2850 },
@@ -46,7 +57,6 @@ export const OSHKOSH_RIVER_POINTS: Vec2[] = [
   { x: 6220, y: 4940 },
   { x: 7980, y: 4950 },
 ];
-export const OSHKOSH_RIVER_HALF_WIDTH = 108;
 
 export const OSHKOSH_LAKES: WaterLakeZone[] = [
   {
@@ -879,9 +889,9 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
         }
       }
     }
-    for (let i = 0; i < OSHKOSH_RIVER_POINTS.length - 1; i++) {
-      const a = OSHKOSH_RIVER_POINTS[i];
-      const b = OSHKOSH_RIVER_POINTS[i + 1];
+    for (let i = 0; i < LAYOUT_RIVER_POINTS.length - 1; i++) {
+      const a = LAYOUT_RIVER_POINTS[i];
+      const b = LAYOUT_RIVER_POINTS[i + 1];
       if (distToSegment(cx, cy, a.x, a.y, b.x, b.y) < Math.max(rw, rh) * 0.5 + OSHKOSH_RIVER_HALF_WIDTH + 66) {
         return false;
       }
@@ -1006,9 +1016,9 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
         return;
       }
     }
-    for (let ri = 0; ri < OSHKOSH_RIVER_POINTS.length - 1; ri++) {
-      const a = OSHKOSH_RIVER_POINTS[ri];
-      const b = OSHKOSH_RIVER_POINTS[ri + 1];
+    for (let ri = 0; ri < LAYOUT_RIVER_POINTS.length - 1; ri++) {
+      const a = LAYOUT_RIVER_POINTS[ri];
+      const b = LAYOUT_RIVER_POINTS[ri + 1];
       if (distToSegment(tx, ty, a.x, a.y, b.x, b.y) < OSHKOSH_RIVER_HALF_WIDTH + 38) {
         return;
       }
@@ -1041,6 +1051,31 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
   // Lush pine & oak tree grove along the full-shoreline Menominee Park promenade
   for (let i = 0; i < 80 && palms.length < 285; i++) {
     tryPushTree(7360 + rng() * 510, 1200 + rng() * 3540, 17, 28);
+  }
+
+  // The fill above steered clear of the river's old course; drop anything that would stand in
+  // (or right on the bank of) the river's real course. Today that is nothing.
+  const nearRiver = (x: number, y: number, clearance: number): boolean => {
+    for (let ri = 0; ri < OSHKOSH_RIVER_POINTS.length - 1; ri++) {
+      const a = OSHKOSH_RIVER_POINTS[ri];
+      const b = OSHKOSH_RIVER_POINTS[ri + 1];
+      if (distToSegment(x, y, a.x, a.y, b.x, b.y) < OSHKOSH_RIVER_HALF_WIDTH + clearance) return true;
+    }
+    return false;
+  };
+  for (let i = buildings.length - 1; i >= 0; i--) {
+    const b = buildings[i];
+    const corners = [
+      [b.x, b.y],
+      [b.x + b.w, b.y],
+      [b.x, b.y + b.h],
+      [b.x + b.w, b.y + b.h],
+      [b.x + b.w * 0.5, b.y + b.h * 0.5],
+    ];
+    if (corners.some(([x, y]) => nearRiver(x, y, 16))) buildings.splice(i, 1);
+  }
+  for (let i = palms.length - 1; i >= 0; i--) {
+    if (nearRiver(palms[i].x, palms[i].y, palms[i].radius)) palms.splice(i, 1);
   }
 
   addFoxValleyCampus(buildings, palms, extraColliders, pois);

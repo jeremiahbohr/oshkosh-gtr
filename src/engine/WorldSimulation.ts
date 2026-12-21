@@ -1516,6 +1516,18 @@ export class WorldSimulation {
     this.city.drawbridgeGatesDown = (db?.gateProgress ?? 0) > 0.35;
   }
 
+  /**
+   * Where the river barge is when it is `along` units downstream of the drawbridge (negative =
+   * upstream), following the river's bends and pointing downstream.
+   */
+  private bargeOnRiver(br: { x: number; y: number }, along: number): { x: number; y: number; angle: number } {
+    const at = (s: number): { x: number; y: number } =>
+      this.city.getRiverCourse(br.x, br.y, s >= 0 ? 0 : Math.PI, Math.abs(s)) ?? { x: br.x + s, y: br.y };
+    const p = at(along);
+    const q = at(along + 8);
+    return { x: p.x, y: p.y, angle: Math.atan2(q.y - p.y, q.x - p.x) };
+  }
+
   /** Manually starts a drawbridge lift cycle in Oshkosh if currently closed. */
   triggerDrawbridgeCycle(events: WorldEvent[] = this.pendingUiEvents): boolean {
     const db = this.state.drawbridge;
@@ -1597,16 +1609,12 @@ export class WorldSimulation {
         db.phase = 'raising';
         db.phaseTimer = 0;
         db.gateProgress = 1;
-        db.barge = { x: br.x - 420, y: br.y, angle: 0 };
+        db.barge = this.bargeOnRiver(br, -420);
       }
     } else if (db.phase === 'raising') {
       db.gateProgress = 1;
       db.liftProgress = clamp(db.phaseTimer / LIFT_SEC, 0, 1);
-      db.barge = {
-        x: lerp(br.x - 420, br.x - 210, db.liftProgress),
-        y: br.y,
-        angle: 0,
-      };
+      db.barge = this.bargeOnRiver(br, lerp(-420, -210, db.liftProgress));
       if (db.phaseTimer >= LIFT_SEC) {
         db.phase = 'open';
         db.phaseTimer = 0;
@@ -1616,11 +1624,7 @@ export class WorldSimulation {
       db.gateProgress = 1;
       db.liftProgress = 1;
       const t = clamp(db.phaseTimer / OPEN_SEC, 0, 1);
-      db.barge = {
-        x: lerp(br.x - 210, br.x + 250, t),
-        y: br.y,
-        angle: 0,
-      };
+      db.barge = this.bargeOnRiver(br, lerp(-210, 250, t));
       if (db.phaseTimer >= OPEN_SEC) {
         db.phase = 'lowering';
         db.phaseTimer = 0;
@@ -1629,11 +1633,7 @@ export class WorldSimulation {
       db.gateProgress = 1;
       const t = clamp(db.phaseTimer / LOWER_SEC, 0, 1);
       db.liftProgress = 1 - t;
-      db.barge = {
-        x: lerp(br.x + 250, br.x + 480, t),
-        y: br.y,
-        angle: 0,
-      };
+      db.barge = this.bargeOnRiver(br, lerp(250, 480, t));
       if (db.phaseTimer >= LOWER_SEC) {
         db.phase = 'closed';
         db.phaseTimer = 0;

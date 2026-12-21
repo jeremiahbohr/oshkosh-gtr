@@ -1069,6 +1069,7 @@ export class ThreeRenderer {
       seatedYOffset,
       creatorPreview,
       cam.viewMode === 'first_person' && !state.player.vehicleId && !creatorPreview,
+      cam.viewMode === 'first_person' && Boolean(state.player.vehicleId),
     );
     this.syncNpcs(
       state.npcs,
@@ -2589,6 +2590,36 @@ export class ThreeRenderer {
     }
   }
 
+  /** Places the player's avatar in a boat's helm seat, legs bent and both hands on the wheel. */
+  private seatJonJonAtHelm(vis: CharacterVisual, helmSeat: THREE.Object3D, wheelTurn: number): void {
+    vis.group.visible = true;
+    helmSeat.updateWorldMatrix(true, false);
+    helmSeat.getWorldPosition(vis.group.position);
+    helmSeat.getWorldQuaternion(vis.group.quaternion);
+    if (vis.weaponModels) {
+      for (const mesh of Object.values(vis.weaponModels)) {
+        if (mesh) mesh.visible = false;
+      }
+    }
+    if (vis.weaponMesh) vis.weaponMesh.visible = false;
+    if (vis.umbrellaGroup) vis.umbrellaGroup.visible = false;
+    vis.torsoGroup.rotation.set(0, 0, 0);
+    vis.torsoGroup.position.y = 0;
+    vis.torsoGroup.scale.y = 1 + Math.sin(this.animTime * 2.0) * 0.006;
+    vis.leftLeg.rotation.set(0, 0, 1.38);
+    vis.rightLeg.rotation.set(0, 0, 1.38);
+    if (vis.leftKnee) vis.leftKnee.rotation.z = -1.36;
+    if (vis.rightKnee) vis.rightKnee.rotation.z = -1.36;
+    // Hands follow the wheel: one reaches a little higher as it turns
+    const reach = (helmSeat.userData.armRaise as number | undefined) ?? 0.9;
+    const turn = clamp(wheelTurn * 0.25, -0.2, 0.2);
+    vis.leftArm.rotation.set(0, 0, reach - 0.12 + turn);
+    vis.rightArm.rotation.set(0, 0, reach - 0.12 - turn);
+    if (vis.leftElbow) vis.leftElbow.rotation.z = 0.3;
+    if (vis.rightElbow) vis.rightElbow.rotation.z = 0.3;
+    if (vis.headGroup) vis.headGroup.rotation.set(0, clamp(-wheelTurn * 0.18, -0.25, 0.25), 0);
+  }
+
   private syncJonJon(
     player: PlayerState,
     busted: WorldState['bustedSequence'],
@@ -2597,15 +2628,23 @@ export class ThreeRenderer {
     seatedYOffset: number | null = null,
     hideWeapon = false,
     hideForFirstPerson = false,
+    vehicleFirstPerson = false,
   ): void {
     const isSeated = seatedYOffset !== null;
     const vis = this.jonJonVisual;
+
+    // At the helm of a boat the player's own avatar sits in the open cockpit, at the wheel.
+    const boatVis = player.vehicleId ? this.vehicleVisuals.get(player.vehicleId) : undefined;
+    if (boatVis?.helmSeat && boatVis.group.visible && !vehicleFirstPerson) {
+      this.seatJonJonAtHelm(vis, boatVis.helmSeat, boatVis.steeringWheel?.rotation.x ?? 0);
+      return;
+    }
+
     vis.group.visible = !player.vehicleId && !hideForFirstPerson;
     if (player.vehicleId || hideForFirstPerson) return;
 
     vis.group.position.set(player.x, player.z + (seatedYOffset ?? 0), player.y);
-    vis.group.rotation.y = -player.angle;
-    vis.group.rotation.x = 0;
+    vis.group.rotation.set(0, -player.angle, 0);
 
     const speed = Math.hypot(player.vx, player.vy);
 
@@ -3120,7 +3159,9 @@ export class ThreeRenderer {
 
       // Show seated 3D driver inside ALL cars, convertibles, trucks, SUVs, vans & golf carts through transparent windows!
       if (vis.driverGroup) {
-        vis.driverGroup.visible = v.driver !== 'none' && !v.wrecked && !v.sinking;
+        // In a boat the player's own avatar takes the helm seat (see seatJonJonAtHelm)
+        vis.driverGroup.visible =
+          v.driver !== 'none' && !v.wrecked && !v.sinking && !(vis.helmSeat && v.driver === 'player');
         syncVehicleDriverVisual(vis, v.driver, playerAvatar, forceDriverResync);
       }
       if (vis.steeringWheel) {
