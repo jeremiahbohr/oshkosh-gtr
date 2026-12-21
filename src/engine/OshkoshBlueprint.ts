@@ -28,6 +28,7 @@ import type {
   WaterLakeZone,
 } from '../shared/types';
 import { type CityBlueprintData, distToSegment } from './CityBlueprints';
+import { addFoxValleyCampus } from './FoxValleyCampus';
 
 export const OSHKOSH_WIDTH = 9200;
 export const OSHKOSH_HEIGHT = 7000;
@@ -422,9 +423,11 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
     facing: 'south',
   });
 
-  // Central North-Bank Campus Hall — Black & Gold University on immediate north bank of Fox River
+  // Fox Valley Campus hall, quad, Tri Delt house and Weber Hall are added at the end (see
+  // addFoxValleyCampus), so the procedural blocks and trees elsewhere stay exactly as they were.
+  // A stand-in box keeps the old campus footprint reserved while the city fills in.
   buildings.push({
-    id: 'osh_campus_hall',
+    id: 'osh_campus_reserved',
     x: 3560,
     y: 3265,
     w: 260,
@@ -435,7 +438,6 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
     primaryColor: '#1e1b18',
     neonAccent: '#facc15',
     roofStyle: 'flat',
-    label: 'FOX VALLEY CAMPUS — "O" HALL',
     facing: 'south',
   });
 
@@ -858,7 +860,7 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
     if (dist(cx, cy, safehousePorch.x, safehousePorch.y) < 280) return false;
     // Keep Deb's Spare Time standing out slightly on its own at the western edge of East Lakefront residential
     if (dist(cx, cy, 6022, 2112) < 235) return false;
-    // Keep the Campus quad slightly open right around Fox Valley Campus "O" Hall
+    // Keep the riverbank by the Athens bridge open (the old campus hall spot)
     if (dist(cx, cy, 3690, 3332) < 235) return false;
     for (const ep of extraParks) {
       if (dist(cx, cy, ep.x, ep.y) < 390) return false;
@@ -1040,6 +1042,8 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
   for (let i = 0; i < 80 && palms.length < 285; i++) {
     tryPushTree(7360 + rng() * 510, 1200 + rng() * 3540, 17, 28);
   }
+
+  addFoxValleyCampus(buildings, palms, extraColliders);
 
   // Dummy out unused Leonida Bay coastal features
   const fountain = { x: -500, y: -500, outerRadius: 1, basinRadius: 0 };

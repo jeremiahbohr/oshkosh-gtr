@@ -24,6 +24,7 @@ import type {
   WeaponId,
 } from '../shared/types';
 import type { AssetRegistry, RiggedCharacterClone } from './AssetRegistry';
+import { addFoxValleyHall, addTriDeltHouse, addWeberHall } from './CampusBuilders';
 import {
   ADULT_ARCHETYPES,
   type AdultArchetype,
@@ -2200,90 +2201,17 @@ export function buildSculptedBuilding(
     return group;
   }
 
-  // 4a-bis. Oshkosh Central North-Bank Campus Hall ("O" Black & Gold Collegiate Quad overlooking the Fox River)
+  // 4a-bis. Fox Valley Campus: brick academic hall, Tri Delt house and Weber Hall (CampusBuilders)
   if (b.id === 'osh_campus_hall') {
-    const hallH = 68;
-    const stoneMat = new THREE.MeshStandardMaterial({
-      color: '#cbd5e1',
-      map: textures?.limestoneMap,
-      bumpMap: textures?.limestoneBump,
-      bumpScale: 0.7,
-      roughness: 0.72,
-    });
-    const charcoalBrickMat = new THREE.MeshStandardMaterial({
-      color: '#1e1b18',
-      map: textures?.brickMap,
-      bumpMap: textures?.brickBump,
-      bumpScale: 0.85,
-      roughness: 0.82,
-    });
-    const campusGoldMat = new THREE.MeshStandardMaterial({
-      color: '#facc15',
-      roughness: 0.28,
-      metalness: 0.45,
-    });
-    const campusGlassMat = new THREE.MeshPhysicalMaterial({
-      color: '#172536',
-      emissive: '#fef08a',
-      emissiveIntensity: 0.34,
-      roughness: 0.1,
-      metalness: 0.32,
-      clearcoat: 0.9,
-    });
-
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.96, 12, b.h * 0.92), stoneMat);
-    basePlinth.position.y = 6;
-    const hallBody = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.9, hallH - 12, b.h * 0.84), charcoalBrickMat);
-    hallBody.position.y = 12 + (hallH - 12) * 0.5;
-    hallBody.castShadow = true;
-    hallBody.receiveShadow = true;
-    const goldCornice = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.95, 3.6, b.h * 0.9), campusGoldMat);
-    goldCornice.position.y = hallH + 1.5;
-    group.add(basePlinth, hallBody, goldCornice);
-
-    // Tall collegiate arched window bays + black-and-gold "O" crest on South riverfront & North street walls
-    for (const side of [-1, 1]) {
-      const facadeZ = side * (b.h * 0.42 + 0.8);
-      const portico = new THREE.Mesh(new THREE.BoxGeometry(66, 36, 10), stoneMat);
-      portico.position.set(0, 18, side * (b.h * 0.42 + 4.5));
-      group.add(portico);
-      for (const px of [-26, -12, 12, 26]) {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 34, 10), stoneMat);
-        col.position.set(px, 17, side * (b.h * 0.42 + 9.2));
-        group.add(col);
-      }
-      for (const wx of [-92, -62, 62, 92]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(16, 28, 1.8), campusGlassMat);
-        win.position.set(wx, 38, facadeZ);
-        group.add(win);
-      }
-      // Large stylized bold Black & Gold "O" Campus Crest Medallion!
-      const crestPlate = new THREE.Mesh(
-        new THREE.CylinderGeometry(12, 12, 2.4, 24),
-        new THREE.MeshBasicMaterial({ color: '#111827' }),
-      );
-      crestPlate.rotation.x = Math.PI / 2;
-      crestPlate.position.set(0, 52, facadeZ + side * 1.4);
-      const crestORing = new THREE.Mesh(
-        new THREE.TorusGeometry(7.2, 2.5, 10, 24),
-        new THREE.MeshBasicMaterial({ color: '#facc15' }),
-      );
-      crestORing.scale.set(0.84, 1.15, 1);
-      crestORing.position.set(0, 52, facadeZ + side * 2.8);
-      group.add(crestPlate, crestORing);
-    }
-
-    // Center Clock Cupola crowned with Black & Gold banner
-    const cupola = new THREE.Mesh(new THREE.BoxGeometry(34, 22, 34), stoneMat);
-    cupola.position.y = hallH + 12;
-    const cupolaDome = new THREE.Mesh(new THREE.ConeGeometry(24, 16, 4), charcoalBrickMat);
-    cupolaDome.rotation.y = Math.PI / 4;
-    cupolaDome.position.y = hallH + 31;
-    const spireBand = new THREE.Mesh(new THREE.BoxGeometry(36, 3.2, 36), campusGoldMat);
-    spireBand.position.y = hallH + 22;
-    group.add(cupola, cupolaDome, spireBand);
-
-    if (b.label) addIntegratedWallSign(group, b, b.label, 24, variantIndex);
+    addFoxValleyHall(group, b, textures);
+    return group;
+  }
+  if (b.id === 'osh_campus_tridelt') {
+    addTriDeltHouse(group, b, textures);
+    return group;
+  }
+  if (b.id === 'osh_campus_weber') {
+    addWeberHall(group, b, textures);
     return group;
   }
 

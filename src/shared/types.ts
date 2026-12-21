@@ -707,7 +707,19 @@ export interface NpcEntity {
   partyAnchorY?: number;
   /** Facing angle back toward their party grill/cooler/cornhole board. */
   partyFacingAngle?: number;
+  /** Fox Valley Campus student hanging out on the quad (stays put at its party anchor). */
+  campusStyle?: CampusStudentStyle;
 }
+
+/** How a Fox Valley Campus student spends the afternoon on the quad. */
+export type CampusStudentStyle =
+  | 'chat'
+  | 'phone'
+  | 'coffee'
+  | 'laugh'
+  | 'toss'
+  | 'sit_grass'
+  | 'sit_bench';
 
 export interface ProjectileEntity {
   id: string;

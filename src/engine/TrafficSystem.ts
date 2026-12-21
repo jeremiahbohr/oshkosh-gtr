@@ -21,6 +21,7 @@ import type {
 } from '../shared/types';
 import { EAA_PLANE_SLOTS, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from './Catalog';
 import type { CityMap } from './CityMap';
+import { FOX_VALLEY_CAMPUS } from './FoxValleyCampus';
 import {
   LAMBEAU_CORNHOLE_COURTS,
   LAMBEAU_PARKING_STALLS,
@@ -439,6 +440,7 @@ export class TrafficSystem {
     this.stepOshkoshMarinaBoats(city, vehicles);
     this.stepEaaPlanes(city, vehicles);
     this.stepOshkoshFishermen(city, npcs, timeOfDay, false);
+    this.stepFoxValleyStudents(city, npcs, focusX, focusY, timeOfDay, false);
     this.stepDockWorkers(city, npcs, focusX, focusY, timeOfDay);
   }
 
@@ -772,6 +774,7 @@ export class TrafficSystem {
       this.stepOshkoshMarinaBoats(city, vehicles);
       this.stepEaaPlanes(city, vehicles);
       this.stepOshkoshFishermen(city, npcs, timeOfDay, isRaining);
+      this.stepFoxValleyStudents(city, npcs, focusX, focusY, timeOfDay, isRaining);
       this.stepDockWorkers(city, npcs, focusX, focusY, timeOfDay);
     }
   }
@@ -2427,5 +2430,98 @@ export class TrafficSystem {
         hasUmbrella: false,
       });
     }
+  }
+
+  /**
+   * Keeps Fox Valley Campus students hanging out on the quad, at the Tri Delt house and outside
+   * Weber Hall from 8 AM to 11 PM in dry weather while the player is around campus. They stay
+   * put (party anchors) until scared off, and drift back once the player is well away.
+   */
+  private stepFoxValleyStudents(
+    city: CityMap,
+    npcs: NpcEntity[],
+    focusX: number,
+    focusY: number,
+    timeOfDay: number,
+    isRaining: boolean,
+  ): void {
+    if (city.cityId !== 'oshkosh') return;
+    const campus = FOX_VALLEY_CAMPUS;
+    const h = ((timeOfDay % 24) + 24) % 24;
+    const playerDist = dist(focusX, focusY, campus.center.x, campus.center.y);
+    const active = h >= 8 && h < 23 && !isRaining && playerDist < campus.activeRadius;
+
+    if (!active) {
+      for (let i = npcs.length - 1; i >= 0; i--) {
+        const n = npcs[i];
+        if (!n.campusStyle) continue;
+        const calm = !n.panicking && n.state === 'wander';
+        if (calm || dist(focusX, focusY, n.x, n.y) > 1400) npcs.splice(i, 1);
+      }
+      return;
+    }
+
+    const palettes: Array<[string, string]> = [
+      ['#111827', '#facc15'],
+      ['#ca8a04', '#111827'],
+      ['#6b7280', '#f8fafc'],
+      ['#1e3a8a', '#e2e8f0'],
+      ['#7f1d1d', '#fde68a'],
+      ['#14532d', '#f1f5f9'],
+      ['#f8fafc', '#1f2937'],
+    ];
+    campus.studentSpots.forEach((sp, idx) => {
+      const id = `student_fv_${idx}`;
+      const existing = npcs.find((n) => n.id === id);
+      if (existing && existing.health > 0) {
+        // Wandered off after a scare: walk back on stage once the player is out of sight
+        const away = dist(existing.x, existing.y, sp.x, sp.y) > 4;
+        if (
+          away &&
+          !existing.panicking &&
+          existing.state === 'wander' &&
+          !(existing.fallTimer && existing.fallTimer > 0) &&
+          dist(focusX, focusY, existing.x, existing.y) > 700 &&
+          dist(focusX, focusY, sp.x, sp.y) > 700
+        ) {
+          existing.x = sp.x;
+          existing.y = sp.y;
+          existing.vx = 0;
+          existing.vy = 0;
+          existing.angle = sp.angle;
+        }
+        return;
+      }
+      // Replace a knocked-out student only out of the player's sight
+      if (existing) {
+        if (dist(focusX, focusY, sp.x, sp.y) < 650) return;
+        npcs.splice(npcs.indexOf(existing), 1);
+      }
+      const [color, accentColor] = palettes[(idx * 3) % palettes.length];
+      npcs.push({
+        id,
+        role: 'civilian',
+        campusStyle: sp.style,
+        districtTheme: 'fox_riverfront',
+        x: sp.x,
+        y: sp.y,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        angle: sp.angle,
+        partyAnchorX: sp.x,
+        partyAnchorY: sp.y,
+        partyFacingAngle: sp.angle,
+        health: 50,
+        maxHealth: 50,
+        color,
+        accentColor,
+        state: 'wander',
+        stateTimer: 3 + (idx % 5),
+        fireCooldown: 0,
+        walkPhase: idx * 1.37,
+        hasUmbrella: false,
+      });
+    });
   }
 }

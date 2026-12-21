@@ -18,6 +18,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
 import type { CityMap, RoofField } from '../engine/CityMap';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE } from '../engine/LambeauBlueprint';
+import { buildFoxValleyCampusGrounds, updateCampusWindowGlow } from './CampusBuilders';
 import { clamp, lerp } from '../shared/math';
 import type {
   CityId,
@@ -96,6 +97,12 @@ import {
 } from './ProceduralTextures';
 import { measureRoofField } from './RoofSampler';
 import type { ThirdPersonCamera } from './ThirdPersonCamera';
+
+/** Body drop and leg pose for Fox Valley Campus students sitting on the lawn or a bench. */
+const CAMPUS_SIT_GRASS_Y = -9.5;
+const CAMPUS_SIT_GRASS_LEG = 1.55;
+const CAMPUS_SIT_GRASS_KNEE = -0.35;
+const CAMPUS_SIT_BENCH_Y = -4.6;
 
 interface DebrisBlock {
   mesh: THREE.Mesh;
@@ -704,6 +711,7 @@ export class ThreeRenderer {
         },
         this.rainBlend,
       );
+      updateCampusWindowGlow(this.dayNight.neonStrength);
 
       // Wet rain-slick sheen vs winter snow-dusted road, lawns & rooftops + falling weather
       if (this.roadMat) {
@@ -1703,6 +1711,13 @@ export class ThreeRenderer {
 
       // EAA Air Museum static apron & parked display airplanes
       out.add(buildEaaParkedAirplanes(this.textures));
+
+      // Fox Valley Campus quad, walks, benches, flagpole and the campus & Tri Delt signs
+      const campusGrounds = buildFoxValleyCampusGrounds(this.textures);
+      out.add(campusGrounds.group);
+      for (const mat of campusGrounds.lawnMats) {
+        this.oshkoshTurfMats.push({ mat, baseColor: mat.color.clone() });
+      }
 
       // Southern-most corporate shopping avenue parking apron & stall markings (y = 6194..6460)
       const retailApronMat = new THREE.MeshStandardMaterial({
@@ -3367,6 +3382,41 @@ export class ThreeRenderer {
             cup.position.set(0.45, -4.5, 0);
             (human.rightElbow ?? human.rightArm).add(cup);
           }
+          if (npc.campusStyle === 'coffee') {
+            // Paper coffee cup with a brown sleeve and lid
+            const coffee = new THREE.Group();
+            const paper = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.85, 0.65, 2.6, 10),
+              new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 }),
+            );
+            const sleeve = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.88, 0.76, 1.0, 10),
+              new THREE.MeshStandardMaterial({ color: '#92643c', roughness: 0.85 }),
+            );
+            const lid = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.9, 0.9, 0.3, 10),
+              new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5 }),
+            );
+            lid.position.y = 1.4;
+            coffee.add(paper, sleeve, lid);
+            coffee.position.set(0.45, -4.5, 0);
+            (human.rightElbow ?? human.rightArm).add(coffee);
+          } else if (npc.campusStyle === 'phone') {
+            const phone = new THREE.Mesh(
+              new THREE.BoxGeometry(0.35, 2.3, 1.2),
+              new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#93c5fd', emissiveIntensity: 0.35, roughness: 0.3 }),
+            );
+            phone.position.set(0.6, -4.6, 0);
+            (human.rightElbow ?? human.rightArm).add(phone);
+          } else if (npc.campusStyle === 'toss') {
+            const disc = new THREE.Mesh(
+              new THREE.CylinderGeometry(2.4, 2.4, 0.45, 16),
+              new THREE.MeshStandardMaterial({ color: hash % 2 === 0 ? '#f97316' : '#facc15', roughness: 0.45 }),
+            );
+            disc.rotation.x = Math.PI / 2;
+            disc.position.set(0.9, -5.0, 0);
+            (human.rightElbow ?? human.rightArm).add(disc);
+          }
           if (npc.hasStroller) {
             const stroller = new THREE.Group();
             stroller.position.set(9.5, 0, 0);
@@ -3511,6 +3561,33 @@ export class ThreeRenderer {
           if (vis.leftKnee) vis.leftKnee.rotation.z = -0.22;
           if (vis.rightKnee) vis.rightKnee.rotation.z = -0.28;
           if (vis.headGroup) vis.headGroup.rotation.set(0, -tussle * 0.25, 0);
+        } else if (
+          (npc.campusStyle === 'sit_grass' || npc.campusStyle === 'sit_bench') &&
+          npc.state === 'wander' &&
+          !npc.panicking &&
+          !npc.robbed &&
+          !(npc.fallTimer && npc.fallTimer > 0)
+        ) {
+          // Students sitting cross-legged on the quad lawn or on a bench
+          const onGrass = npc.campusStyle === 'sit_grass';
+          const ph = this.animTime * 1.3 + npc.walkPhase;
+          vis.group.position.set(npc.x, npc.z + (onGrass ? CAMPUS_SIT_GRASS_Y : CAMPUS_SIT_BENCH_Y), npc.y);
+          vis.group.rotation.x = 0;
+          vis.torsoGroup.rotation.y = Math.sin(ph * 0.6) * 0.12;
+          vis.torsoGroup.rotation.z = onGrass ? -0.08 : 0;
+          vis.torsoGroup.scale.y = 1 + Math.sin(this.animTime * 2.0 + npc.walkPhase) * 0.008;
+          vis.leftLeg.rotation.z = onGrass ? CAMPUS_SIT_GRASS_LEG : 1.38;
+          vis.rightLeg.rotation.z = onGrass ? CAMPUS_SIT_GRASS_LEG : 1.38;
+          if (vis.leftKnee) vis.leftKnee.rotation.z = onGrass ? CAMPUS_SIT_GRASS_KNEE : -1.36;
+          if (vis.rightKnee) vis.rightKnee.rotation.z = onGrass ? CAMPUS_SIT_GRASS_KNEE : -1.36;
+          if (vis.headGroup) vis.headGroup.rotation.set(0, Math.sin(ph * 0.5) * 0.25, 0);
+          // One hand resting, the other talking
+          vis.leftArm.rotation.z = onGrass ? -0.35 : 0.5;
+          vis.leftArm.rotation.y = 0;
+          vis.rightArm.rotation.z = 0.45 + Math.max(0, Math.sin(ph * 0.9)) * 0.4;
+          if (vis.leftElbow) vis.leftElbow.rotation.z = onGrass ? 0.1 : 0.7;
+          if (vis.rightElbow) vis.rightElbow.rotation.z = 0.8 + Math.sin(ph * 1.4) * 0.2;
+          if (vis.umbrellaGroup) vis.umbrellaGroup.visible = false;
         } else if (
           (npc.indoorBehavior === 'diner_seated' ||
             npc.indoorBehavior === 'debs_seated' ||
@@ -3661,6 +3738,59 @@ export class ThreeRenderer {
             vis.rightArm.rotation.z = 0.25 + Math.max(0, Math.cos(npc.stateTimer * 2.5)) * 1.15;
             if (vis.leftElbow) vis.leftElbow.rotation.z = 0.35;
             if (vis.rightElbow) vis.rightElbow.rotation.z = 0.35;
+          } else if (
+            npc.campusStyle &&
+            npc.state === 'wander' &&
+            !(npc.fallTimer && npc.fallTimer > 0) &&
+            !npc.robbed
+          ) {
+            const ph = this.animTime * 2.0 + npc.walkPhase;
+            vis.leftLeg.rotation.z = 0;
+            vis.rightLeg.rotation.z = 0;
+            if (vis.leftKnee) vis.leftKnee.rotation.z = 0;
+            if (vis.rightKnee) vis.rightKnee.rotation.z = 0;
+            vis.leftArm.rotation.y = 0;
+            if (npc.campusStyle === 'phone') {
+              // Looking down at a phone held up in front
+              vis.rightArm.rotation.z = 0.55;
+              if (vis.rightElbow) vis.rightElbow.rotation.z = 1.55 + Math.sin(ph * 0.7) * 0.05;
+              vis.leftArm.rotation.z = 0.05;
+              if (vis.leftElbow) vis.leftElbow.rotation.z = 0.2;
+              if (vis.headGroup && highDetail) vis.headGroup.rotation.set(0, Math.sin(ph * 0.3) * 0.08, -0.32);
+            } else if (npc.campusStyle === 'laugh') {
+              const bounce = Math.max(0, Math.sin(ph * 3.2));
+              vis.torsoGroup.rotation.z = 0.06 + bounce * 0.06;
+              vis.torsoGroup.rotation.y = Math.sin(ph * 0.5) * 0.15;
+              vis.leftArm.rotation.z = 0.55;
+              if (vis.leftElbow) vis.leftElbow.rotation.z = 1.1;
+              vis.rightArm.rotation.z = 0.3 + bounce * 0.5;
+              if (vis.rightElbow) vis.rightElbow.rotation.z = 0.6;
+              if (vis.headGroup && highDetail) vis.headGroup.rotation.set(0, 0, 0.18 + bounce * 0.1);
+            } else if (npc.campusStyle === 'toss') {
+              const lob = Math.max(0, Math.sin(ph * 0.8));
+              vis.rightArm.rotation.z = 0.2 + lob * 1.2;
+              vis.rightArm.rotation.y = -lob * 0.6;
+              vis.leftArm.rotation.z = 0.25;
+              vis.torsoGroup.rotation.y = -lob * 0.35;
+              if (vis.rightElbow) vis.rightElbow.rotation.z = 0.35;
+              if (vis.leftElbow) vis.leftElbow.rotation.z = 0.2;
+            } else if (npc.campusStyle === 'coffee') {
+              const sip = Math.max(0, Math.sin(ph * 0.35)) ** 3;
+              vis.torsoGroup.rotation.y = Math.sin(ph * 0.3) * 0.1;
+              vis.rightArm.rotation.z = 0.45 + sip * 0.75;
+              if (vis.rightElbow) vis.rightElbow.rotation.z = 0.95 + sip * 0.55;
+              vis.leftArm.rotation.z = 0.08;
+              if (vis.leftElbow) vis.leftElbow.rotation.z = 0.2;
+              if (vis.headGroup && highDetail) vis.headGroup.rotation.set(0, Math.sin(ph * 0.4) * 0.15, sip * 0.12);
+            } else {
+              // Chatting: hands moving while talking, head turning between friends
+              vis.torsoGroup.rotation.y = Math.sin(ph * 0.45) * 0.14;
+              vis.rightArm.rotation.z = 0.35 + Math.max(0, Math.sin(ph * 1.6)) * 0.45;
+              if (vis.rightElbow) vis.rightElbow.rotation.z = 0.9 + Math.sin(ph * 2.3) * 0.25;
+              vis.leftArm.rotation.z = 0.15 + Math.max(0, Math.cos(ph * 1.1)) * 0.3;
+              if (vis.leftElbow) vis.leftElbow.rotation.z = 0.6;
+              if (vis.headGroup && highDetail) vis.headGroup.rotation.set(0, Math.sin(ph * 0.4) * 0.3, 0.04);
+            }
           } else if (
             npc.tailgateStyle &&
             npc.state === 'wander' &&

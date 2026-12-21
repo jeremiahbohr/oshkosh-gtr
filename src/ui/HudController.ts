@@ -33,6 +33,7 @@ import {
   WEAPON_SPECS,
 } from '../engine/Catalog';
 import type { CityMap } from '../engine/CityMap';
+import { FOX_VALLEY_CAMPUS } from '../engine/FoxValleyCampus';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE, LAMBEAU_RV_SLOTS } from '../engine/LambeauBlueprint';
 import { getTimePhaseLabel } from '../render/DayNightLighting';
 import { assetUrl } from '../shared/assetUrl';
@@ -2150,6 +2151,10 @@ export class HudController {
       ctx.fillRect(1050 * sx, 4010 * sy, 220 * sx, 1140 * sy);
       ctx.fillStyle = 'rgba(250, 204, 21, 0.06)'; // Central North-Bank Campus
       ctx.fillRect(3260 * sx, 2520 * sy, 1300 * sx, 1020 * sy);
+      ctx.fillRect(3260 * sx, 1860 * sy, 860 * sx, 660 * sy);
+      const quad = FOX_VALLEY_CAMPUS.quad;
+      ctx.fillStyle = '#1f5c3a'; // Fox Valley Campus quad
+      ctx.fillRect(quad.x * sx, quad.y * sy, quad.w * sx, quad.h * sy);
       ctx.fillStyle = 'rgba(56, 189, 248, 0.07)'; // Athens
       ctx.fillRect(4140 * sx, 1860 * sy, 1320 * sx, 660 * sy);
       ctx.fillStyle = 'rgba(245, 158, 11, 0.08)'; // Downtown Main St
@@ -2323,7 +2328,7 @@ export class HudController {
             ['LAKE BUTTE DES MORTS', 1560, 1270, '#38bdf8'],
             ['WEST SIDE', 1520, 2600, '#fb923c'],
             ['EAA GROUNDS', 1520, 4680, '#facc15'],
-            ['FOX RIVER & CAMPUS', 3920, 2940, '#facc15'],
+            ['FOX RIVER & CAMPUS', 3700, 2290, '#facc15'],
             ['ATHENS', 4760, 1980, '#38bdf8'],
             ['DOWNTOWN MAIN ST', 5400, 3240, '#f59e0b'],
             ['BROOKLYN', 5020, 4880, '#fb923c'],
