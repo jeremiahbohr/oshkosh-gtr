@@ -821,9 +821,13 @@ export class HudController {
       const takeoffMph = Math.round((spec.takeoffSpeed ?? 0) * 0.24);
       const stallMph = Math.round((spec.stallSpeed ?? 0) * 0.24);
       const status = car.airborne
-        ? car.speed < (spec.stallSpeed ?? 0) * 1.08
-          ? `<span style="color:#f87171">⚠ STALL UNDER ${stallMph}</span>`
-          : `ALT ${altFt} FT`
+        ? car.roofAssist === 'engaged'
+          ? `<span style="color:#4ade80">🛬 LANDING ASSIST</span>`
+          : car.speed < (spec.stallSpeed ?? 0) * 1.08
+            ? `<span style="color:#f87171">⚠ STALL UNDER ${stallMph}</span>`
+            : car.roofAssist === 'available'
+              ? `<span style="color:#facc15">🛬 ROOF: HOLD DIVE</span>`
+              : `ALT ${altFt} FT`
         : car.speed >= (spec.takeoffSpeed ?? 0)
           ? `<span style="color:#4ade80">HOLD CLIMB!</span>`
           : `TAKEOFF ${takeoffMph} MPH`;
@@ -1441,7 +1445,7 @@ export class HudController {
             <div class="guide-row"><span>Climb (lift off at takeoff speed)</span><kbd>SPACE / W</kbd></div>
             <div class="guide-row"><span>Dive / Descend to Land</span><kbd>SHIFT / S</kbd></div>
             <div class="guide-row"><span>Brake (throttle closed)</span><kbd>HOLD ↓</kbd></div>
-            <div class="guide-row"><span>Flat roofs are runways too: come down on top, not into the side</span><kbd>ROOFS</kbd></div>
+            <div class="guide-row"><span>Roof landing assist: point at a flat roof and hold DIVE; it glides down, lines up and brakes</span><kbd>ROOFS</kbd></div>
             <div class="guide-row"><span>Touch Screen</span><kbd>STICK + CLIMB / DIVE</kbd></div>
           </div>
         </div>

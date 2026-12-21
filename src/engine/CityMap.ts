@@ -78,6 +78,9 @@ export interface RoofField {
 
 /** Drawn surfaces lower than this count as the ground (steps, plinths, low planters). */
 const ROOF_MIN_Z = 8;
+/** Size (world units) of one patch of the building lookup grid used for roofs. */
+const ROOF_GRID_CELL = 256;
+const NO_BUILDINGS: readonly number[] = [];
 
 export interface BridgeProfile {
   isEastWest: boolean;
@@ -725,6 +728,49 @@ export class CityMap {
   /** Stores the drawn roof surfaces the renderer measured (replaces any earlier set). */
   setRoofFields(fields: Map<string, RoofField>): void {
     this.roofFields = fields;
+    this.roofGrid = null;
+  }
+
+  /**
+   * Coarse grid of which buildings cover each patch of the map, so roof lookups (which planes and
+   * the rooftop landing assist make many times a frame) only test nearby buildings.
+   */
+  private roofGrid: { x0: number; y0: number; cols: number; rows: number; cells: number[][]; count: number } | null =
+    null;
+
+  private buildingsAround(x: number, y: number, margin: number): readonly number[] | null {
+    const PAD = 16;
+    if (margin > PAD) return null;
+    let g = this.roofGrid;
+    if (!g || g.count !== this.buildings.length) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      for (const b of this.buildings) {
+        x0 = Math.min(x0, b.x - PAD);
+        y0 = Math.min(y0, b.y - PAD);
+        x1 = Math.max(x1, b.x + b.w + PAD);
+        y1 = Math.max(y1, b.y + b.h + PAD);
+      }
+      if (!Number.isFinite(x0)) return null;
+      const cols = Math.max(1, Math.ceil((x1 - x0) / ROOF_GRID_CELL));
+      const rows = Math.max(1, Math.ceil((y1 - y0) / ROOF_GRID_CELL));
+      const cells: number[][] = Array.from({ length: cols * rows }, () => []);
+      this.buildings.forEach((b, i) => {
+        const c0 = Math.floor((b.x - PAD - x0) / ROOF_GRID_CELL);
+        const c1 = Math.floor((b.x + b.w + PAD - x0) / ROOF_GRID_CELL);
+        const r0 = Math.floor((b.y - PAD - y0) / ROOF_GRID_CELL);
+        const r1 = Math.floor((b.y + b.h + PAD - y0) / ROOF_GRID_CELL);
+        for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) cells[r * cols + c].push(i);
+      });
+      g = { x0, y0, cols, rows, cells, count: this.buildings.length };
+      this.roofGrid = g;
+    }
+    const c = Math.floor((x - g.x0) / ROOF_GRID_CELL);
+    const r = Math.floor((y - g.y0) / ROOF_GRID_CELL);
+    if (c < 0 || r < 0 || c >= g.cols || r >= g.rows) return NO_BUILDINGS;
+    return g.cells[r * g.cols + c];
   }
 
   /**
@@ -734,8 +780,10 @@ export class CityMap {
    */
   getRoofHeightAt(x: number, y: number, margin = 0): number {
     let top = 0;
-    for (let i = 0; i < this.buildings.length; i++) {
-      const b = this.buildings[i];
+    const near = this.buildingsAround(x, y, margin);
+    const n = near ? near.length : this.buildings.length;
+    for (let k = 0; k < n; k++) {
+      const b = this.buildings[near ? near[k] : k];
       if (!pointInRect(x, y, b.x - margin, b.y - margin, b.w + margin * 2, b.h + margin * 2)) continue;
       const field = this.roofFields.get(b.id);
       if (!field) {
@@ -774,8 +822,10 @@ export class CityMap {
       const px = x + dx;
       const py = y + dy;
       let found = false;
-      for (let i = 0; i < this.buildings.length; i++) {
-        const b = this.buildings[i];
+      const near = this.buildingsAround(px, py, 0);
+      const n = near ? near.length : this.buildings.length;
+      for (let k = 0; k < n; k++) {
+        const b = this.buildings[near ? near[k] : k];
         if (!pointInRect(px, py, b.x, b.y, b.w, b.h)) continue;
         const field = this.roofFields.get(b.id);
         if (!field) return false;
@@ -789,6 +839,93 @@ export class CityMap {
       if (!found) return false;
     }
     return true;
+  }
+
+  /**
+   * Looks straight ahead of a plane for the nearest flat roof it could glide down onto, for the
+   * rooftop landing assist. Returns how far ahead the usable roof starts (0 when the plane is
+   * already over it), its height, the touchdown point to aim at (far enough in to reach on a
+   * glide, early enough to leave room to stop, toward the middle when the path hugs one side) and
+   * the direction to roll out in, which may be turned a little from the heading to run along the
+   * roof.
+   * Null when no flat roof below the plane is ahead, the roof is too short to stop on, the plane
+   * is too high or too close to reach it, or something taller is in the way.
+   */
+  findRoofLandingAhead(
+    x: number,
+    y: number,
+    z: number,
+    angle: number,
+    opts: { maxDist: number; maxAbove: number; maxGlide: number; stopRoom: number; lead: number },
+  ): { edgeDist: number; aimDist: number; roofZ: number; aimX: number; aimY: number; dir: number } | null {
+    const STEP = 16;
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const levelWith = (px: number, py: number, roofZ: number, radius: number): boolean => {
+      const r = this.getRoofHeightAt(px, py);
+      return r > 0 && Math.abs(r - roofZ) <= 3 && this.isFlatRoofAt(px, py, radius);
+    };
+    // Directions to try for the landing run, nearest the current heading first: the assist can
+    // turn the plane a little, so a roof crossed at an angle can still be landed along its length.
+    const TURNS = [0, -0.12, 0.12, -0.24, 0.24];
+
+    for (let d = 0; d <= opts.maxDist; d += STEP) {
+      const ex = x + c * d;
+      const ey = y + s * d;
+      const r = this.getRoofHeightAt(ex, ey);
+      const h = z - r;
+      if (r <= 0 || h < 15 || h > opts.maxAbove || !this.isFlatRoofAt(ex, ey, 8)) continue;
+      let straightRun = 0;
+      for (const turn of TURNS) {
+        // A roof starts here: walk its flat run in this direction.
+        const dc = Math.cos(angle + turn);
+        const ds = Math.sin(angle + turn);
+        let run = 8;
+        while (run < 480 && levelWith(ex + dc * run, ey + ds * run, r, 8)) run += 8;
+        if (turn === 0) straightRun = run;
+        // Aim a little past the edge, deeper on a high approach, always leaving room to stop.
+        const latest = run - opts.stopRoom;
+        if (latest < 28) continue;
+        const into = Math.max(28, Math.min(h / Math.tan(opts.maxGlide) + opts.lead - d, latest));
+        let ax = ex + dc * into;
+        let ay = ey + ds * into;
+        // Move the touchdown point toward the middle when the run hugs one side of the roof.
+        let left = 0;
+        let right = 0;
+        for (let o = 8; o <= 96 && levelWith(ax - ds * o, ay + dc * o, r, 4); o += 8) right = o;
+        for (let o = 8; o <= 96 && levelWith(ax + ds * o, ay - dc * o, r, 4); o += 8) left = o;
+        const lateral = Math.min(left, right) < 32 ? (right - left) / 2 : 0;
+        if (lateral !== 0) {
+          // Only if the whole roll-out from the moved point is level roof too.
+          const mx = ax - ds * lateral;
+          const my = ay + dc * lateral;
+          let ok = true;
+          for (let k = 0; k <= opts.stopRoom && ok; k += 8) ok = levelWith(mx + dc * k, my + ds * k, r, 8);
+          if (ok) {
+            ax = mx;
+            ay = my;
+          }
+        }
+        const aimDist = Math.hypot(ax - x, ay - y);
+        if (Math.atan2(h, aimDist) > opts.maxGlide) continue;
+        // Nothing on the way to the touchdown point may stick up into the glide path.
+        let clear = true;
+        for (let t = STEP; t < aimDist; t += STEP) {
+          const f = t / aimDist;
+          const top = this.getRoofHeightAt(x + (ax - x) * f, y + (ay - y) * f);
+          if (Math.abs(top - r) <= 3) continue;
+          if (top > z - h * f - 6) {
+            clear = false;
+            break;
+          }
+        }
+        if (!clear) return null;
+        return { edgeDist: d, aimDist, roofZ: r, aimX: ax, aimY: ay, dir: angle + turn };
+      }
+      // Nothing fits from here; later points on this same stretch of roof only have less room.
+      if (straightRun > STEP) d += Math.floor(straightRun / STEP) * STEP - STEP;
+    }
+    return null;
   }
 
   /** Surface a person or a parked plane at this point rests on: a roof, a bridge deck or the street. */

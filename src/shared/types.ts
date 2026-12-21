@@ -615,6 +615,17 @@ export interface VehicleEntity {
   planeThrottle?: number;
   /** Airplanes only: rolled off a roof below flying speed and is falling nose-first. */
   planeDropping?: boolean;
+  /**
+   * Airplanes only: rooftop landing assist. 'available' when a flat roof the plane can glide
+   * down onto is ahead, 'engaged' once the pilot holds DIVE toward it and the plane is flying
+   * the approach itself.
+   */
+  roofAssist?: 'available' | 'engaged';
+  /**
+   * Airplanes only: touchdown point on the roof the landing assist is flying to, and the
+   * direction (radians) the plane should be lined up in when it gets there.
+   */
+  roofAim?: { x: number; y: number; z: number; dir: number };
 }
 
 export interface NpcEntity {

@@ -2786,7 +2786,7 @@ export class WorldSimulation {
       isPlaneVehicle(car.kind) &&
       !car.airborne &&
       car.z > this.city.getBridgeDeckElevation(car.x, car.y) + ROOF_STEP &&
-      this.city.isFlatRoofAt(car.x, car.y)
+      this.city.isFlatRoofAt(car.x, car.y, 4)
     ) {
       // Parked on a flat roof: step out onto the roof beside the plane (left side first, then
       // right, behind, ahead), or right where it stands if none of those is on the roof.

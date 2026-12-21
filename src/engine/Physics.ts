@@ -263,6 +263,31 @@ const PLANE_SAFE_SINK = 120;
 const PLANE_TAIL_HEIGHT = 14;
 /** Height change (world units) a plane or a person on a roof steps over; more is a wall or an edge. */
 export const ROOF_STEP = 6;
+/** How far below a flat roof's edge a level plane can be and still have its wheels catch the lip. */
+const ROOF_LIP_GRACE = 12;
+/** Steepest glide (radians) the rooftop landing assist will fly down to a roof. */
+const ROOF_ASSIST_MAX_GLIDE = 0.38;
+
+/**
+ * Last roof scan per plane for the landing assist. Looking ahead for a roof samples the city many
+ * times, so it is refreshed about twelve times a second (and at once when DIVE is pressed).
+ */
+const roofScanCache = new WeakMap<
+  VehicleEntity,
+  { age: number; x: number; y: number; diving: boolean; target: ReturnType<CityMap['findRoofLandingAhead']> }
+>();
+
+/**
+ * True when a plane touching down here has flat roof under its wheels: level roof around this
+ * point, or level roof just ahead of it (so a touchdown right past the near edge counts).
+ */
+function isLandableRoofAt(city: CityMap, x: number, y: number, c: number, s: number): boolean {
+  if (city.isFlatRoofAt(x, y, 6)) return true;
+  const here = city.getRoofHeightAt(x, y);
+  const ax = x + c * 8;
+  const ay = y + s * 8;
+  return Math.abs(city.getRoofHeightAt(ax, ay) - here) <= 3 && city.isFlatRoofAt(ax, ay, 8);
+}
 
 /** True when this vehicle is an airplane that is off the ground. */
 export function isAirborneVehicle(v: VehicleEntity): boolean {
@@ -344,10 +369,13 @@ function stepPlanePhysics(
     } else {
       airspeed += thrust * dt;
       airspeed *= Math.exp(-0.35 * dt); // rolling resistance
-      if (piloted && ctrl.throttle < -0.15 && throttle <= 0.001) {
-        airspeed = Math.max(0, airspeed - spec.brakeForce * dt);
-      }
-      if (ctrl.handbrake && piloted && pitchIn <= 0) airspeed = Math.max(0, airspeed - spec.brakeForce * dt);
+      // Brakes: stick back on a closed throttle, the handbrake, or on a roof (short runways) any
+      // time the throttle is closed.
+      const braking =
+        (piloted && ctrl.throttle < -0.15 && throttle <= 0.001) ||
+        (ctrl.handbrake && piloted && pitchIn <= 0) ||
+        (onRoof && throttle <= 0.02);
+      if (braking) airspeed = Math.max(0, airspeed - spec.brakeForce * dt);
       if (throttle < 0.02 && airspeed < 6) airspeed = 0;
     }
     airspeed = clamp(airspeed, 0, spec.maxSpeed);
@@ -400,8 +428,20 @@ function stepPlanePhysics(
             isBuilding: true,
           });
         }
+      } else if (surfZ < v.z - ROOF_STEP && airspeed < stallSpeed && throttle < 0.6) {
+        // At the edge too slow to fly and not on a takeoff run: the wheels stop at the edge. It
+        // keeps a little speed so the nose wheel can still turn it away from the drop.
+        if (piloted && airspeed > 30) {
+          events.push({ type: 'toast', text: '⛔ ROOF EDGE! FULL THROTTLE TO TAKE OFF', tone: 'alert' });
+        }
+        const creep = Math.min(airspeed, 18);
+        v.x = prevX;
+        v.y = prevY;
+        v.vx = c * creep;
+        v.vy = sn * creep;
+        v.speed = creep;
       } else if (surfZ < v.z - ROOF_STEP) {
-        // Off the edge: fast enough and it simply flies; too slow and it drops.
+        // Off the edge: fast enough and it simply flies; too slow (on full throttle) and it drops.
         v.airborne = true;
         pitch = 0;
         if (airspeed < stallSpeed) {
@@ -447,11 +487,109 @@ function stepPlanePhysics(
 
   // ---- In the air ----
   const stalled = airspeed < stallSpeed;
+
+  // Rooftop landing assist: with a flat roof ahead and below, holding DIVE locks onto a touchdown
+  // point on it and the plane flies the approach itself (glide path, lining up, approach speed,
+  // flare). CLIMB, a hard turn, or letting go of DIVE while still high hands the plane back.
+  const approachSpeed = stallSpeed * 1.15;
+  const stopRoom =
+    Math.max(64, (approachSpeed * approachSpeed) / (2 * spec.brakeForce) + 24) + approachSpeed * 0.2;
+  // The assist may dive more steeply than the pilot can to stay on its glide path, but never so
+  // steep that the sink rate at approach speed would make a hard landing.
+  const assistMaxGlide = Math.min(0.6, Math.asin(Math.min(1, (PLANE_SAFE_SINK * 0.8) / approachSpeed)));
+  const wasEngaged = v.roofAssist === 'engaged' && Boolean(v.roofAim);
+  let roofTarget: ReturnType<CityMap['findRoofLandingAhead']> = null;
+  if (piloted && !v.planeDropping && !wasEngaged && v.z < 700) {
+    const diving = pitchIn < -0.1;
+    const cached = roofScanCache.get(v);
+    if (
+      cached &&
+      cached.age < 0.08 &&
+      (cached.diving || !diving) &&
+      Math.abs(cached.x - v.x) + Math.abs(cached.y - v.y) < 80
+    ) {
+      cached.age += dt;
+      cached.diving = diving;
+      roofTarget = cached.target;
+    } else {
+      roofTarget = city.findRoofLandingAhead(v.x, v.y, v.z, v.angle, {
+        maxDist: 760,
+        maxAbove: 320,
+        maxGlide: ROOF_ASSIST_MAX_GLIDE,
+        stopRoom,
+        lead: approachSpeed * 0.4,
+      });
+      roofScanCache.set(v, { age: 0, x: v.x, y: v.y, diving, target: roofTarget });
+    }
+  }
+  // Where the locked touchdown point is: distance to go along the landing line, how far the plane
+  // is off to the side of that line (+ = right of it), and height above the roof.
+  let aimAlong = 0;
+  let aimCross = 0;
+  let aimHeight = 0;
+  let aimDir = v.angle;
+  const measureAim = (aim: { x: number; y: number; z: number; dir: number }): void => {
+    const dx = v.x - aim.x;
+    const dy = v.y - aim.y;
+    const dc = Math.cos(aim.dir);
+    const ds = Math.sin(aim.dir);
+    aimAlong = -(dx * dc + dy * ds);
+    aimCross = -dx * ds + dy * dc;
+    aimHeight = v.z - aim.z;
+    aimDir = aim.dir;
+  };
+  if (wasEngaged && v.roofAim) measureAim(v.roofAim);
+  let roofFlare = false;
+  if (!piloted || v.planeDropping) {
+    v.roofAssist = undefined;
+  } else if (wasEngaged) {
+    // (A few feet below the roof is still fine: it climbs back up or the wheels catch the lip.)
+    let keep = pitchIn <= 0.1 && Math.abs(steer) < 0.6 && aimHeight > -(ROOF_LIP_GRACE - 2);
+    if (keep && aimAlong > 20) {
+      // Still on the way in: too high to make it now is a go-around; letting go of DIVE while
+      // high up hands the plane back (near the roof it keeps going so the flare still happens).
+      if (Math.atan2(aimHeight, aimAlong) > assistMaxGlide + 0.12 && aimHeight > 45) {
+        keep = false;
+        events.push({ type: 'toast', text: '⚠ TOO HIGH FOR THAT ROOF: CLIMB AND GO AROUND', tone: 'alert' });
+      } else if (pitchIn > -0.1 && aimHeight >= 60) {
+        keep = false;
+      }
+    } else if (keep) {
+      // At or past the touchdown point: flare until the wheels touch, while over the roof.
+      const below = city.getRoofHeightAt(v.x, v.y);
+      roofFlare = Math.abs(below - v.roofAim!.z) <= 3 && aimHeight < 70 && city.isFlatRoofAt(v.x, v.y, 6);
+      keep = roofFlare;
+    }
+    if (!keep) {
+      v.roofAssist = undefined;
+      v.roofAim = undefined;
+    }
+  } else if (pitchIn < -0.1 && roofTarget) {
+    // Engage unless the dive is plainly aimed at the street short of the building.
+    const h = v.z - roofTarget.roofZ;
+    const diveReach = h / Math.tan(PLANE_MAX_PITCH);
+    if (diveReach >= roofTarget.edgeDist - 260) {
+      v.roofAssist = 'engaged';
+      v.roofAim = { x: roofTarget.aimX, y: roofTarget.aimY, z: roofTarget.roofZ, dir: roofTarget.dir };
+      measureAim(v.roofAim);
+      events.push({ type: 'toast', text: '🛬 LANDING ASSIST: LINED UP ON THE ROOF, KEEP HOLDING DIVE', tone: 'neon' });
+    } else {
+      v.roofAssist = 'available';
+    }
+  } else {
+    v.roofAssist = roofTarget ? 'available' : undefined;
+    v.roofAim = undefined;
+  }
+  const assisting = v.roofAssist === 'engaged';
   if (v.wrecked || !piloted) {
     roll += ((v.wrecked ? 0.9 : 0) - roll) * Math.min(1, 1.2 * dt);
     pitch += ((v.wrecked ? -0.75 : -0.3) - pitch) * Math.min(1, 1.1 * dt);
   } else {
-    const rollTarget = steer * PLANE_MAX_ROLL;
+    let rollTarget = steer * PLANE_MAX_ROLL;
+    // Wings come level near the roof so a turn on short final doesn't catch a wingtip.
+    if (assisting && aimHeight < 70) {
+      rollTarget = clamp(rollTarget, -0.3, 0.3);
+    }
     roll += (rollTarget - roll) * Math.min(1, 3.2 * dt);
     let pitchTarget = pitchIn * PLANE_MAX_PITCH;
     if (stalled) {
@@ -464,6 +602,21 @@ function stepPlanePhysics(
     if (v.planeDropping) {
       // Rolled off a roof below flying speed: the nose falls until it has picked up speed.
       pitchTarget = -0.75;
+    } else if (assisting) {
+      // Fly a straight glide down to the touchdown point, shallower at the end for the flare,
+      // and steer onto the landing line so the plane rolls out along the roof.
+      const sinkNow = Math.max(0, -airspeed * Math.sin(pitch));
+      let glide = roofFlare
+        ? aimHeight > 12
+          ? 0.2
+          : 0.12
+        : clamp(Math.atan2(aimHeight, Math.max(1, aimAlong)), -0.12, assistMaxGlide);
+      if (aimHeight < 6 + sinkNow * 0.45) glide = Math.min(glide, 0.16);
+      pitchTarget = -glide;
+      if (Math.abs(steer) < 0.25) {
+        const wanted = aimDir - Math.atan2(aimCross, Math.max(70, aimAlong * 0.7));
+        v.angle += clamp(angleDiff(v.angle, wanted) * 1.8, -0.6, 0.6) * dt;
+      }
     } else {
       // Landing assist: close to the ground or a flat roof the nose flattens out so a held DIVE
       // becomes a gentle flare.
@@ -480,8 +633,14 @@ function stepPlanePhysics(
   }
   if (v.planeDropping && airspeed >= stallSpeed) v.planeDropping = false;
 
+  const speedBefore = airspeed;
   airspeed += (v.wrecked ? 0 : thrust) * dt;
   airspeed -= PLANE_GRAVITY * Math.sin(pitch) * dt;
+  if (assisting) {
+    // Approach speed: bleed off anything faster (like flaps), never sink below stall.
+    if (speedBefore > approachSpeed) airspeed = Math.max(approachSpeed, speedBefore - 260 * dt);
+    else airspeed = clamp(airspeed, stallSpeed * 1.06, approachSpeed);
+  }
   airspeed = clamp(airspeed, 40, spec.maxSpeed * 1.15);
 
   // Banked turn
@@ -494,7 +653,11 @@ function stepPlanePhysics(
   const maxX = city.width - 160;
   const minY = 300;
   const maxY = city.height - 320;
-  if (v.x < minX + margin || v.x > maxX - margin || v.y < minY + margin || v.y > maxY - margin) {
+  // (Not while the landing assist is flying to a roof: its touchdown point is on the map.)
+  if (
+    !assisting &&
+    (v.x < minX + margin || v.x > maxX - margin || v.y < minY + margin || v.y > maxY - margin)
+  ) {
     const home = Math.atan2(city.height / 2 - v.y, city.width / 2 - v.x);
     v.angle = lerpAngle(v.angle, home, Math.min(1, 0.9 * dt));
   }
@@ -522,7 +685,24 @@ function stepPlanePhysics(
   const roof = Math.max(roofHere, city.getRoofHeightAt(v.x + c * 8, v.y + sn * 8));
   let roofLanding = false;
   if (roof > 0 && v.z < roof && !v.wrecked) {
-    roofLanding = zPrev >= roof - 2 && roofHere >= roof - 1 && city.isFlatRoofAt(v.x, v.y);
+    roofLanding = zPrev >= roof - 2 && roofHere >= roof - 1 && isLandableRoofAt(city, v.x, v.y, c, sn);
+    // A level plane a few feet low at the near edge of a flat roof: the wheels catch the lip and
+    // it rides up onto the roof instead of flying into the wall.
+    const lip =
+      !roofLanding &&
+      roof - v.z <= ROOF_LIP_GRACE &&
+      zPrev >= roof - ROOF_LIP_GRACE - 2 &&
+      pitch > -0.24 &&
+      Math.abs(roll) < 0.55 &&
+      Math.abs(city.getRoofHeightAt(v.x + c * 8, v.y + sn * 8) - roof) <= 1 &&
+      isLandableRoofAt(city, v.x + c * 8, v.y + sn * 8, c, sn);
+    if (lip) {
+      // Set it down just past the lip, on the roof.
+      v.x += c * 9;
+      v.y += sn * 9;
+      v.z = roof;
+      roofLanding = true;
+    }
     if (!roofLanding) {
       events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: true });
       impactSpeed = airspeed;
@@ -546,17 +726,23 @@ function stepPlanePhysics(
   // Touchdown (onto a bridge deck only when coming down onto it, not when passing under it)
   const groundZ = Math.max(
     city.getBridgeDeckElevation(v.x, v.y, zPrev, ROOF_STEP),
-    roofHere > 0 && (v.wrecked || roofLanding) ? roofHere : 0,
+    roof > 0 && roofLanding ? roof : roofHere > 0 && v.wrecked ? roofHere : 0,
   );
   if (v.z <= groundZ) {
     const sink = Math.max(0, -vz);
     v.z = groundZ;
     v.airborne = false;
     v.planeDropping = false;
+    v.roofAssist = undefined;
+    v.roofAim = undefined;
     v.pitch = 0;
     v.roll = 0;
+    // On a roof the throttle closes at touchdown so the brakes stop it before the far edge.
+    if (roofLanding && !v.wrecked) v.planeThrottle = 0;
     if (!v.wrecked) {
-      const level = pitch > -0.24 && Math.abs(roll) < 0.55;
+      // The landing assist sets the plane down on its glide even if the flare hasn't quite
+      // finished; the sink rate still has to be gentle.
+      const level = (pitch > -0.24 || (assisting && roofLanding && pitch > -0.62)) && Math.abs(roll) < 0.55;
       if (sink <= PLANE_SAFE_SINK && level) {
         events.push({ type: 'toast', text: roofLanding ? '🛬 NICE ROOFTOP LANDING!' : '🛬 NICE LANDING!', tone: 'neon' });
       } else if (sink <= PLANE_SAFE_SINK * 2 && level) {
