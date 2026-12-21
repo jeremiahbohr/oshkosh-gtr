@@ -157,6 +157,7 @@ export type PoiKind =
   | 'arcade_door'
   | 'bullseye_door'
   | 'debs_door'
+  | 'lecture_hall_door'
   | 'pizza_job'
   | 'parking_garage_door'
   | 'police_hq'
@@ -974,7 +975,8 @@ export type InteriorKind =
   | 'arcade'
   | 'parking_garage'
   | 'bullseye_market'
-  | 'debs_tavern';
+  | 'debs_tavern'
+  | 'lecture_hall';
 
 export interface ActiveInteriorShop {
   kind:
@@ -986,7 +988,8 @@ export interface ActiveInteriorShop {
     | 'arcade'
     | 'parking_garage'
     | 'bullseye_market'
-    | 'debs_tavern';
+    | 'debs_tavern'
+    | 'lecture_hall';
   shopId: string;
   name: string;
   primaryColor: string;
@@ -1006,6 +1009,29 @@ export interface ActiveInteriorShop {
   debsStandPos?: { x: number; y: number };
   debsWaiterPos?: { x: number; y: number };
   debsWaiterState?: 'idle' | 'approaching' | 'at_table';
+  /** Fox Valley Campus lecture hall: loose furniture that can be knocked over. */
+  lectureProps?: LectureHallProp[];
+}
+
+/** A loose piece of furniture in the Fox Valley Campus lecture hall that tips over when bumped. */
+export interface LectureHallProp {
+  id: string;
+  kind: 'lectern' | 'chair' | 'cart' | 'trash' | 'plant' | 'easel';
+  x: number;
+  y: number;
+  /** Height of its base above the hall's lowest floor (the stage). */
+  z: number;
+  /** Facing (yaw) of the piece. */
+  angle: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Direction it is falling toward (world angle). */
+  fallDir: number;
+  /** 0 standing .. PI/2 lying on its side. */
+  tilt: number;
+  tiltVel: number;
+  knocked: boolean;
 }
 
 export interface BoutiqueOutfitSpec {

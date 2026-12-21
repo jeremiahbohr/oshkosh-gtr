@@ -29,6 +29,7 @@ import type {
   WeaponId,
   WeaponSpec,
 } from '../shared/types';
+import { LECTURE_HALL_INTERIOR } from './LectureHall';
 
 export const DEFAULT_PLAYER_AVATAR: PlayerAvatarConfig = {
   gender: 'male',
@@ -1854,6 +1855,8 @@ export function getInteriorBounds(
       return BULLSEYE_INTERIOR;
     case 'debs_tavern':
       return DEBS_TAVERN_INTERIOR;
+    case 'lecture_hall':
+      return LECTURE_HALL_INTERIOR;
     default:
       return null;
   }

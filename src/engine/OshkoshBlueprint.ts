@@ -1043,7 +1043,7 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
     tryPushTree(7360 + rng() * 510, 1200 + rng() * 3540, 17, 28);
   }
 
-  addFoxValleyCampus(buildings, palms, extraColliders);
+  addFoxValleyCampus(buildings, palms, extraColliders, pois);
 
   // Dummy out unused Leonida Bay coastal features
   const fountain = { x: -500, y: -500, outerRadius: 1, basinRadius: 0 };

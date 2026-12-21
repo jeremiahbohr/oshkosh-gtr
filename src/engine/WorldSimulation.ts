@@ -70,6 +70,7 @@ import {
   WEAPON_ORDER,
   WEAPON_SPECS,
 } from './Catalog';
+import { createLectureHallProps, LECTURE_HALL_INTERIOR, lectureFloorHeightAt, stepLectureHallProps } from './LectureHall';
 import { CityMap } from './CityMap';
 import { CombatSystem, findExternalWitness } from './CombatSystem';
 import { MissionSystem } from './MissionSystem';
@@ -2114,6 +2115,10 @@ export class WorldSimulation {
         this.enterShopInterior('debs_tavern', nearbyPoi, events);
         return;
       }
+      if (nearbyPoi.kind === 'lecture_hall_door') {
+        this.enterShopInterior('lecture_hall', nearbyPoi, events);
+        return;
+      }
       if (nearbyPoi.kind === 'pizza_job') {
         this.startPizzaDeliveryJob(events);
         return;
@@ -3176,6 +3181,7 @@ export class WorldSimulation {
           poi.kind === 'arcade_door' ||
           poi.kind === 'bullseye_door' ||
           poi.kind === 'debs_door' ||
+          poi.kind === 'lecture_hall_door' ||
           poi.kind === 'armory' ||
           poi.kind === 'cornhole_court' ||
           poi.kind === 'tailgate_grill')
@@ -3943,7 +3949,8 @@ export class WorldSimulation {
       | 'boutique'
       | 'arcade'
       | 'bullseye_market'
-      | 'debs_tavern',
+      | 'debs_tavern'
+      | 'lecture_hall',
     poi: PointOfInterest,
     events: WorldEvent[],
   ): void {
@@ -3963,7 +3970,9 @@ export class WorldSimulation {
                   ? BULLSEYE_INTERIOR
                   : kind === 'debs_tavern'
                     ? DEBS_TAVERN_INTERIOR
-                    : GUN_SHOP_INTERIOR;
+                    : kind === 'lecture_hall'
+                      ? LECTURE_HALL_INTERIOR
+                      : GUN_SHOP_INTERIOR;
 
     const shopId = poi.stationId ?? poi.id;
     let name = poi.name;
@@ -4000,6 +4009,10 @@ export class WorldSimulation {
       name = "DEB'S SPARE TIME";
       primaryColor = '#6e262b';
       accentColor = '#fbbf24';
+    } else if (kind === 'lecture_hall') {
+      name = 'FOX VALLEY CAMPUS LECTURE HALL';
+      primaryColor = '#111827';
+      accentColor = '#facc15';
     }
 
     // Check if police directly saw Jon Jon duck into the Diner before clearing indoor state
@@ -4075,7 +4088,11 @@ export class WorldSimulation {
       dinerSeated: false,
       debsSeated: false,
       debsWaiterState: 'idle',
+      lectureProps: kind === 'lecture_hall' ? createLectureHallProps() : undefined,
     };
+    if (kind === 'lecture_hall') {
+      player.z = lectureFloorHeightAt(player.x, player.y);
+    }
 
     // Staff the counter clerk/server unless recently knocked out or already robbed this shift
     if (kind === 'gun_shop') {
@@ -4659,7 +4676,9 @@ export class WorldSimulation {
                   ? BULLSEYE_INTERIOR
                   : shop.kind === 'debs_tavern'
                     ? DEBS_TAVERN_INTERIOR
-                    : GUN_SHOP_INTERIOR;
+                    : shop.kind === 'lecture_hall'
+                      ? LECTURE_HALL_INTERIOR
+                      : GUN_SHOP_INTERIOR;
 
     const { player, npcs, vehicles, projectiles, pickups, wanted, stats } = this.state;
     stats.playTimeSec += dt;
@@ -4742,6 +4761,12 @@ export class WorldSimulation {
       player.vx = 0;
       player.vy = 0;
     }
+    if (shop.kind === 'lecture_hall') {
+      // Step up and down the aisle stairs between the stage, the seating tiers and the landing
+      const floorZ = lectureFloorHeightAt(player.x, player.y);
+      player.z += (floorZ - player.z) * (1 - Math.exp(-18 * dt));
+      if (Math.abs(floorZ - player.z) < 0.05) player.z = floorZ;
+    }
 
     if (
       (input.isAiming || input.fire) &&
@@ -4759,9 +4784,12 @@ export class WorldSimulation {
         shop.kind === 'gun_shop' ||
         shop.kind === 'boutique' ||
         shop.kind === 'arcade' ||
-        shop.kind === 'debs_tavern'
+        shop.kind === 'debs_tavern' ||
+        shop.kind === 'lecture_hall'
       ) {
-        if (player.fireCooldown <= 0) {
+        if (shop.kind === 'lecture_hall' && WEAPON_SPECS[player.activeWeapon]?.isMelee) {
+          // Fists and the baton shove furniture around instead (handled with the props below)
+        } else if (player.fireCooldown <= 0) {
           player.fireCooldown = 0.45;
           events.push({
             type: 'toast',
@@ -5119,6 +5147,14 @@ export class WorldSimulation {
         } else if (nearExit) {
           this.exitShopInterior(events);
         }
+      }
+    } else if (shop.kind === 'lecture_hall') {
+      const shove = input.fire && player.fireCooldown <= 0 && Boolean(WEAPON_SPECS[player.activeWeapon]?.isMelee);
+      if (shove) player.fireCooldown = 0.4;
+      if (shop.lectureProps) stepLectureHallProps(shop.lectureProps, player, dt, shove, events);
+      this.state.interiorPrompt = nearExit ? '[E] Exit to the Quad' : null;
+      if (input.interactPressed && nearExit) {
+        this.exitShopInterior(events);
       }
     } else {
       const gunI = GUN_SHOP_INTERIOR;

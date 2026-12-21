@@ -2405,6 +2405,8 @@ export class HudController {
         drawPin(poi.x, poi.y, '◎', '#dc2626', '#ffffff');
       } else if (poi.kind === 'debs_door') {
         drawPin(poi.x, poi.y, '🍺', '#f59e0b', '#08101c');
+      } else if (poi.kind === 'lecture_hall_door') {
+        drawPin(poi.x, poi.y, '🎓', '#facc15', '#111111');
       } else if (poi.id === 'osh_poi_marina_bait') {
         drawPin(poi.x, poi.y, '⚓', '#38bdf8', '#08101c');
       } else if (poi.kind === 'pizza_job') {

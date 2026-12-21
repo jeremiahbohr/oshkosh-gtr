@@ -18,12 +18,13 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
 import type { CityMap, RoofField } from '../engine/CityMap';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE } from '../engine/LambeauBlueprint';
-import { buildFoxValleyCampusGrounds, updateCampusWindowGlow } from './CampusBuilders';
+import { buildFoxValleyCampusGrounds, buildLectureHallInterior, updateCampusWindowGlow } from './CampusBuilders';
 import { clamp, lerp } from '../shared/math';
 import type {
   CityId,
   DistrictId,
   DynamicPropEntity,
+  LectureHallProp,
   NpcEntity,
   PickupEntity,
   PlayerAvatarConfig,
@@ -1045,6 +1046,11 @@ export class ThreeRenderer {
           | ((t: number) => void)
           | undefined;
         if (animFn) animFn(this.animTime);
+      } else if (state.interior === 'lecture_hall') {
+        const animFn = this.interiorGroups.get('lecture_hall')?.userData?.lectureAnim as
+          | ((props: LectureHallProp[]) => void)
+          | undefined;
+        if (animFn) animFn(state.activeInteriorShop?.lectureProps ?? []);
       }
     }
 
@@ -1161,6 +1167,9 @@ export class ThreeRenderer {
         break;
       case 'debs_tavern':
         grp = buildDebsTavernInterior(this.textures);
+        break;
+      case 'lecture_hall':
+        grp = buildLectureHallInterior(this.textures);
         break;
     }
     this.scene.add(grp);
@@ -1882,7 +1891,8 @@ export class ThreeRenderer {
         poi.kind === 'market_stall' ||
         poi.kind === 'gas_station' ||
         poi.kind === 'bullseye_door' ||
-        poi.kind === 'debs_door';
+        poi.kind === 'debs_door' ||
+        poi.kind === 'lecture_hall_door';
       const beacon = this.createHologramBeacon(
         poi.color,
         isCompact ? poi.radius * 0.35 : poi.radius * 0.55,
@@ -3302,9 +3312,11 @@ export class ThreeRenderer {
             Boolean(npc.isDockWorker),
             npc.role === 'rival',
             isWinterSeason,
-            npc.tailgateRole || npc.hasCheesehead || npc.isDebsWaiter
-              ? { role: npc.tailgateRole, hasCheesehead: npc.hasCheesehead, isDebsWaiter: npc.isDebsWaiter }
-              : undefined,
+            npc.campusStyle
+              ? { isStudent: true }
+              : npc.tailgateRole || npc.hasCheesehead || npc.isDebsWaiter
+                ? { role: npc.tailgateRole, hasCheesehead: npc.hasCheesehead, isDebsWaiter: npc.isDebsWaiter }
+                : undefined,
           );
           if (npc.hasPitcher) {
             // Chunky amber 1-gallon bar beer pitcher w/ foam head & handle for Deb's tavern patrons!
@@ -3433,7 +3445,7 @@ export class ThreeRenderer {
           } else if (npc.campusStyle === 'toss') {
             const disc = new THREE.Mesh(
               new THREE.CylinderGeometry(2.4, 2.4, 0.45, 16),
-              new THREE.MeshStandardMaterial({ color: hash % 2 === 0 ? '#f97316' : '#facc15', roughness: 0.45 }),
+              new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45 }),
             );
             disc.rotation.x = Math.PI / 2;
             disc.position.set(0.9, -5.0, 0);

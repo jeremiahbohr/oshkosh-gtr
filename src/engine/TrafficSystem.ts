@@ -2461,14 +2461,12 @@ export class TrafficSystem {
       return;
     }
 
+    // School colors: black and gold
     const palettes: Array<[string, string]> = [
-      ['#111827', '#facc15'],
-      ['#ca8a04', '#111827'],
-      ['#6b7280', '#f8fafc'],
-      ['#1e3a8a', '#e2e8f0'],
-      ['#7f1d1d', '#fde68a'],
-      ['#14532d', '#f1f5f9'],
-      ['#f8fafc', '#1f2937'],
+      ['#111111', '#facc15'],
+      ['#ca8a04', '#111111'],
+      ['#1f1f1f', '#eab308'],
+      ['#facc15', '#111111'],
     ];
     campus.studentSpots.forEach((sp, idx) => {
       const id = `student_fv_${idx}`;

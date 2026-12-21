@@ -30,6 +30,7 @@ import {
   type AdultArchetype,
   BEARS_FAN_ARCHETYPES,
   buildSculptedHairGroup,
+  CAMPUS_STUDENT_ARCHETYPES,
   DISTRICT_PED_ARCHETYPES,
   type FacialHairStyle,
   type GarmentStyle,
@@ -405,13 +406,14 @@ export function buildTier4Character(
   isDockWorker = false,
   isRival = false,
   winterClothes = false,
-  tailgateOpts?: { role?: 'pack' | 'bears' | 'scalper' | 'security'; hasCheesehead?: boolean; isDebsWaiter?: boolean },
+  tailgateOpts?: { role?: 'pack' | 'bears' | 'scalper' | 'security'; hasCheesehead?: boolean; isDebsWaiter?: boolean; isStudent?: boolean },
 ): CharacterVisual {
   let hash = 0;
   for (let i = 0; i < variantKey.length; i++) hash = (hash * 31 + variantKey.charCodeAt(i)) | 0;
   const seed = Math.abs(hash);
-  const pool =
-    tailgateOpts?.role === 'bears'
+  const pool = tailgateOpts?.isStudent
+    ? CAMPUS_STUDENT_ARCHETYPES
+    : tailgateOpts?.role === 'bears'
       ? BEARS_FAN_ARCHETYPES
       : tailgateOpts?.role === 'scalper'
         ? SCALPER_ARCHETYPES
@@ -474,7 +476,7 @@ function buildGtaAdultCharacter(
   playerAvatar?: PlayerAvatarConfig,
   isDockWorker = false,
   isRival = false,
-  tailgateOpts?: { role?: 'pack' | 'bears' | 'scalper' | 'security'; hasCheesehead?: boolean; isDebsWaiter?: boolean },
+  tailgateOpts?: { role?: 'pack' | 'bears' | 'scalper' | 'security'; hasCheesehead?: boolean; isDebsWaiter?: boolean; isStudent?: boolean },
   winterClothes = false,
   variantSeed = 0,
 ): CharacterVisual {

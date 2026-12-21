@@ -162,15 +162,29 @@ export const DISTRICT_PED_ARCHETYPES: Record<DistrictId, AdultArchetype[]> = {
     { skin: '#e6b894', hair: '#1c1917', hairStyle: 'fade', jacket: '#ca8a04', shirt: '#111827', pants: '#0f172a', shoes: '#f8fafc', garment: 'hoodie', accessory: 'backpack', facialHair: 'stubble' },
     { skin: '#c68b59', hair: '#271a12', hairStyle: 'curls', jacket: '#18181b', shirt: '#fde047', pants: '#334155', shoes: '#ffffff', slimBuild: true, garment: 'jacket', accessory: 'watch' },
     { skin: '#d69e74', hair: '#3d2817', hairStyle: 'beanie', jacket: '#27272a', shirt: '#facc15', pants: '#1f2937', shoes: '#f8fafc', garment: 'hoodie', accessory: 'backpack', facialHair: 'goatee' },
-    // Fox Valley Campus students: sweatshirts, denim, joggers, backpacks
-    { skin: '#f3d1b8', hair: '#c89b54', hairStyle: 'long_waves', jacket: '#9ca3af', shirt: '#f8fafc', pants: '#1e3a8a', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'backpack' },
-    { skin: '#8d5534', hair: '#111827', hairStyle: 'curls', jacket: '#1e3a8a', shirt: '#f8fafc', pants: '#d6c7a9', shoes: '#111827', garment: 'jacket', accessory: 'backpack' },
-    { skin: '#e8be9e', hair: '#3d2817', hairStyle: 'high_bun', jacket: '#7f1d1d', shirt: '#f1f5f9', pants: '#334155', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'none' },
-    { skin: '#dca47c', hair: '#271a12', hairStyle: 'cap', jacket: '#14532d', shirt: '#e2e8f0', pants: '#1f2937', shoes: '#e5e7eb', garment: 'polo', accessory: 'backpack' },
-    { skin: '#c9936b', hair: '#18141c', hairStyle: 'bob', jacket: '#6d28d9', shirt: '#fde68a', pants: '#1e293b', shoes: '#f8fafc', slimBuild: true, garment: 'jacket', accessory: 'watch' },
-    { skin: '#f1c9aa', hair: '#7c4a26', hairStyle: 'sweep', jacket: '#e5e7eb', shirt: '#111827', pants: '#3f4a5a', shoes: '#111827', garment: 'jersey', jerseyNumber: '22', accessory: 'backpack' },
+    // Fox Valley Campus students in black and gold: sweatshirts, denim, joggers, backpacks
+    { skin: '#f3d1b8', hair: '#c89b54', hairStyle: 'long_waves', jacket: '#111111', shirt: '#facc15', pants: '#1e3a8a', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'backpack' },
+    { skin: '#8d5534', hair: '#111827', hairStyle: 'curls', jacket: '#ca8a04', shirt: '#111111', pants: '#1f2937', shoes: '#111827', garment: 'jacket', accessory: 'backpack' },
+    { skin: '#e8be9e', hair: '#3d2817', hairStyle: 'high_bun', jacket: '#facc15', shirt: '#111111', pants: '#111827', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'none' },
+    { skin: '#dca47c', hair: '#271a12', hairStyle: 'cap', jacket: '#1f1f1f', shirt: '#eab308', pants: '#3f4a5a', shoes: '#e5e7eb', garment: 'polo', accessory: 'backpack' },
+    { skin: '#c9936b', hair: '#18141c', hairStyle: 'bob', jacket: '#4b5563', shirt: '#facc15', pants: '#111111', shoes: '#f8fafc', slimBuild: true, garment: 'jacket', accessory: 'watch' },
+    { skin: '#f1c9aa', hair: '#7c4a26', hairStyle: 'sweep', jacket: '#111111', shirt: '#facc15', pants: '#3f4a5a', shoes: '#111827', garment: 'jersey', jerseyNumber: '22', accessory: 'backpack' },
   ],
 };
+
+/** Fox Valley Campus students on the quad: school colors, black and gold, in every season. */
+export const CAMPUS_STUDENT_ARCHETYPES: AdultArchetype[] = [
+  { skin: '#f1c9aa', hair: '#7c4a26', hairStyle: 'ponytail', jacket: '#111111', shirt: '#facc15', pants: '#1e293b', shoes: '#ffffff', slimBuild: true, garment: 'hoodie', accessory: 'backpack' },
+  { skin: '#e6b894', hair: '#1c1917', hairStyle: 'fade', jacket: '#ca8a04', shirt: '#111111', pants: '#0f172a', shoes: '#f8fafc', garment: 'hoodie', accessory: 'backpack', facialHair: 'stubble' },
+  { skin: '#c68b59', hair: '#271a12', hairStyle: 'curls', jacket: '#18181b', shirt: '#fde047', pants: '#334155', shoes: '#ffffff', slimBuild: true, garment: 'jacket', accessory: 'watch' },
+  { skin: '#d69e74', hair: '#3d2817', hairStyle: 'beanie', jacket: '#27272a', shirt: '#facc15', pants: '#1f2937', shoes: '#f8fafc', garment: 'hoodie', accessory: 'backpack', facialHair: 'goatee' },
+  { skin: '#f3d1b8', hair: '#c89b54', hairStyle: 'long_waves', jacket: '#facc15', shirt: '#111111', pants: '#1e3a8a', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'backpack' },
+  { skin: '#8d5534', hair: '#111827', hairStyle: 'cap', jacket: '#111111', shirt: '#eab308', pants: '#1f2937', shoes: '#111827', garment: 'jacket', accessory: 'backpack' },
+  { skin: '#e8be9e', hair: '#3d2817', hairStyle: 'high_bun', jacket: '#eab308', shirt: '#111111', pants: '#111827', shoes: '#f8fafc', slimBuild: true, garment: 'hoodie', accessory: 'none' },
+  { skin: '#dca47c', hair: '#271a12', hairStyle: 'beanie', jacket: '#1f1f1f', shirt: '#facc15', pants: '#3f4a5a', shoes: '#e5e7eb', garment: 'hoodie', accessory: 'backpack' },
+  { skin: '#c9936b', hair: '#18141c', hairStyle: 'bob', jacket: '#d4a017', shirt: '#111111', pants: '#111111', shoes: '#f8fafc', slimBuild: true, garment: 'jacket', accessory: 'watch' },
+  { skin: '#f1c9aa', hair: '#7c4a26', hairStyle: 'sweep', jacket: '#111111', shirt: '#facc15', pants: '#3f4a5a', shoes: '#111827', garment: 'jersey', jerseyNumber: '22', accessory: 'backpack' },
+];
 
 export const WINTER_OSHKOSH_ARCHETYPES: AdultArchetype[] = [
   { skin: '#f1c9aa', hair: '#451a03', hairStyle: 'beanie', jacket: '#1e3a5f', shirt: '#7f1d1d', pants: '#1e293b', shoes: '#451a03', garment: 'winter_coat', accessory: 'scarf', facialHair: 'beard' },

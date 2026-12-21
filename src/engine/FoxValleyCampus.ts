@@ -15,7 +15,7 @@
  */
 
 import { pointInRect } from '../shared/math';
-import type { Building, CampusStudentStyle, PalmTree, Vec2 } from '../shared/types';
+import type { Building, CampusStudentStyle, PalmTree, PointOfInterest, Vec2 } from '../shared/types';
 
 export interface CampusRect {
   x: number;
@@ -141,6 +141,7 @@ export function addFoxValleyCampus(
   buildings: Building[],
   palms: PalmTree[],
   extraColliders: Array<{ x: number; y: number; w: number; h: number }>,
+  pois: PointOfInterest[],
 ): void {
   for (let i = buildings.length - 1; i >= 0; i--) {
     const b = buildings[i];
@@ -203,6 +204,19 @@ export function addFoxValleyCampus(
   }
   CAMPUS_TREES.forEach((t, i) => {
     palms.push({ x: t.x, y: t.y, radius: t.r, phase: i * 0.83, kind: i % 4 === 3 ? 'pine' : 'park_tree' });
+  });
+
+  // The hall's glass front doors lead into the lecture hall
+  pois.push({
+    id: 'osh_poi_lecture_hall',
+    kind: 'lecture_hall_door',
+    name: 'LECTURE HALL',
+    subtitle: 'Fox Valley Campus',
+    x: MAIN_WALK_X,
+    y: HALL.y + HALL.h + 20,
+    radius: 34,
+    color: '#facc15',
+    exitAngle: Math.PI / 2,
   });
 
   // Solid monument sign and Tri Delt yard sign (benches stay low and walk-through)

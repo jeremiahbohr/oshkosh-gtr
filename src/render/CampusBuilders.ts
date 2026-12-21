@@ -15,7 +15,8 @@
 
 import * as THREE from 'three';
 import { FOX_VALLEY_CAMPUS } from '../engine/FoxValleyCampus';
-import type { Building } from '../shared/types';
+import { createLectureHallProps, LECTURE_HALL_INTERIOR, LECTURE_PROP_RADIUS } from '../engine/LectureHall';
+import type { Building, LectureHallProp } from '../shared/types';
 import type { CityTexturePack } from './ProceduralTextures';
 
 /** Scales a box's UVs to world size so brick and concrete keep the same size on every face. */
@@ -619,18 +620,31 @@ export function addWeberHall(group: THREE.Group, b: Building, textures?: CityTex
 
 function campusSignTexture(): THREE.CanvasTexture {
   return canvasTexture(1024, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#e9e1cf';
+    ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(70, 52, 36, 0.35)';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(18, 18, w - 36, h - 36);
+    ctx.strokeStyle = '#d4a017';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(20, 20, w - 40, h - 40);
     ctx.font = '700 122px Georgia, "Times New Roman", serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255,255,255,0.7)';
-    ctx.fillText('FOX VALLEY CAMPUS', w / 2 + 3, h / 2 + 5, w - 90);
-    ctx.fillStyle = '#3a2a1e';
-    ctx.fillText('FOX VALLEY CAMPUS', w / 2, h / 2 + 2, w - 90);
+    ctx.fillStyle = '#facc15';
+    ctx.fillText('FOX VALLEY CAMPUS', w / 2, h / 2 + 4, w - 90);
+  });
+}
+
+function campusBannerTexture(): THREE.CanvasTexture {
+  return canvasTexture(128, 320, (ctx, w, h) => {
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, w, 16);
+    ctx.fillRect(0, h - 16, w, 16);
+    ctx.font = '700 84px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('F', w / 2, h * 0.36);
+    ctx.fillText('V', w / 2, h * 0.66);
   });
 }
 
@@ -744,6 +758,7 @@ export function buildFoxValleyCampusGrounds(textures: CityTexturePack): {
   }
 
   // Campus lamp posts along the walks
+  const bannerMat = new THREE.MeshBasicMaterial({ map: campusBannerTexture(), side: THREE.DoubleSide });
   const lampGlobe = new THREE.MeshStandardMaterial({ color: '#fffbeb', emissive: '#fde68a', emissiveIntensity: 0.9, roughness: 0.3 });
   const lampSpots: Array<[number, number]> = [
     [C.mainWalkX - 18, 2236],
@@ -759,6 +774,11 @@ export function buildFoxValleyCampusGrounds(textures: CityTexturePack): {
     const globe = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 10), lampGlobe);
     globe.position.set(lx, 28, lz);
     group.add(post, globe);
+    // Black and gold campus banner on each lamp post
+    addBox(group, new THREE.BoxGeometry(6.5, 0.5, 0.5), iron, lx + 3.2, 23.5, lz);
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 12), bannerMat);
+    banner.position.set(lx + 3.6, 17.2, lz);
+    group.add(banner);
   }
 
   // "FOX VALLEY CAMPUS" monument sign out front on Irving Ave, readable from both sides
@@ -776,8 +796,9 @@ export function buildFoxValleyCampusGrounds(textures: CityTexturePack): {
   // Planting bed in front of the sign
   const mulch = new THREE.MeshStandardMaterial({ color: '#4a3326', roughness: 1 });
   group.add(flatPlane(s.w + 10, 8, mulch, s.x, 0.46, s.y + s.d / 2 + 5));
+  // School colors in the bed too: gold mums and black mondo grass
   const bloom = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.8 });
-  const shrub = new THREE.MeshStandardMaterial({ color: '#2f6b35', roughness: 0.9 });
+  const shrub = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.9 });
   for (let i = 0; i < 7; i++) {
     const bx = s.x - s.w / 2 + 6 + i * ((s.w - 12) / 6);
     const sh = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), i % 2 === 0 ? bloom : shrub);
@@ -812,4 +833,298 @@ export function buildFoxValleyCampusGrounds(textures: CityTexturePack): {
   }
 
   return { group, lawnMats: [lawnMat] };
+}
+
+// ---------------------------------------------------------------------------
+// Lecture hall interior (off-map room, see engine/LectureHall)
+// ---------------------------------------------------------------------------
+
+function lectureSlideTexture(): THREE.CanvasTexture {
+  return canvasTexture(1024, 548, (ctx, w, h) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(0, 0, w, 132);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 132, w, 10);
+    ctx.font = '700 64px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#facc15';
+    ctx.fillText('FOX VALLEY CAMPUS', 54, 70, w - 100);
+    ctx.font = '600 44px "Helvetica Neue", Arial, sans-serif';
+    ctx.fillStyle = '#111827';
+    ctx.fillText('Lecture 1: Welcome to class', 54, 206, w - 100);
+    ctx.fillStyle = '#9ca3af';
+    const bars = [620, 540, 700, 460];
+    bars.forEach((bw, i) => {
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.arc(74, 292 + i * 62, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(104, 282 + i * 62, bw, 20);
+    });
+  });
+}
+
+function lectureBannerTexture(text: string): THREE.CanvasTexture {
+  return canvasTexture(1024, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 8, w, 6);
+    ctx.fillRect(0, h - 14, w, 6);
+    ctx.font = '700 64px Georgia, "Times New Roman", serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, w / 2, h / 2 + 2, w - 60);
+  });
+}
+
+/** One loose piece of lecture hall furniture, base at y 0, front facing local +x. */
+function buildLecturePropMesh(kind: LectureHallProp['kind'], textures?: CityTexturePack): THREE.Group {
+  const g = new THREE.Group();
+  const black = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.6 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.7, roughness: 0.3 });
+  const wood = new THREE.MeshStandardMaterial({ color: '#7a4b2a', map: textures?.woodPlankMap, roughness: 0.55 });
+  const steel = new THREE.MeshStandardMaterial({ color: '#9ca3af', metalness: 0.8, roughness: 0.3 });
+  if (kind === 'lectern') {
+    addBox(g, new THREE.BoxGeometry(14, 2, 18), black, 0, 1, 0);
+    addBox(g, new THREE.BoxGeometry(10, 26, 16), wood, 0, 15, 0);
+    const top = addBox(g, new THREE.BoxGeometry(14, 1.6, 20), wood, 0, 29, 0);
+    top.rotation.z = -0.25;
+    addBox(g, new THREE.BoxGeometry(0.6, 6, 6), gold, 5.4, 18, 0);
+    addBox(g, new THREE.BoxGeometry(0.4, 1.2, 15), gold, 5.3, 25, 0);
+  } else if (kind === 'chair') {
+    addBox(g, new THREE.CylinderGeometry(4.5, 4.5, 0.8, 5), black, 0, 1, 0);
+    addBox(g, new THREE.CylinderGeometry(0.5, 0.5, 6, 6), steel, 0, 4.5, 0);
+    addBox(g, new THREE.BoxGeometry(9, 2, 9), black, 0, 8.5, 0);
+    addBox(g, new THREE.BoxGeometry(1.6, 9, 8.5), black, -4.2, 14, 0);
+    addBox(g, new THREE.BoxGeometry(1.7, 1, 8.6), gold, -4.2, 18.2, 0);
+  } else if (kind === 'cart') {
+    for (const sx of [-6, 6]) {
+      for (const sz of [-4.5, 4.5]) {
+        addBox(g, new THREE.BoxGeometry(0.8, 20, 0.8), black, sx, 11, sz);
+        addBox(g, new THREE.SphereGeometry(1, 8, 6), black, sx, 1, sz);
+      }
+    }
+    addBox(g, new THREE.BoxGeometry(14, 1, 11), black, 0, 6, 0);
+    addBox(g, new THREE.BoxGeometry(14, 1, 11), black, 0, 20.5, 0);
+    // Projector, lens toward the front (+x)
+    addBox(g, new THREE.BoxGeometry(9, 3.5, 8), new THREE.MeshStandardMaterial({ color: '#e5e7eb', roughness: 0.5 }), 0, 23, 0);
+    const lens = addBox(g, new THREE.CylinderGeometry(1.3, 1.3, 1.4, 12), new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: '#bfdbfe', emissiveIntensity: 0.8 }), 5, 23, 0);
+    lens.rotation.z = Math.PI / 2;
+    addBox(g, new THREE.BoxGeometry(6, 1, 4), new THREE.MeshStandardMaterial({ color: '#1f2937', emissive: '#60a5fa', emissiveIntensity: 0.3 }), -1, 8, 0);
+  } else if (kind === 'trash') {
+    addBox(g, new THREE.CylinderGeometry(4.8, 4.2, 12, 14), black, 0, 6, 0);
+    addBox(g, new THREE.CylinderGeometry(4.9, 4.9, 1.2, 14), gold, 0, 9, 0);
+  } else if (kind === 'plant') {
+    addBox(g, new THREE.CylinderGeometry(5, 4, 8, 12), black, 0, 4, 0);
+    addBox(g, new THREE.CylinderGeometry(5.1, 5.1, 1, 12), gold, 0, 7.4, 0);
+    const leaf = new THREE.MeshStandardMaterial({ color: '#2f6b35', roughness: 0.8 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const m = addBox(g, new THREE.SphereGeometry(3.6, 8, 6), leaf, Math.cos(a) * 2.4, 13 + (i % 2) * 3, Math.sin(a) * 2.4);
+      m.scale.y = 1.4;
+    }
+  } else {
+    // Flip-chart easel with a black-and-gold pad
+    for (const sz of [-5, 5]) {
+      const leg = addBox(g, new THREE.BoxGeometry(0.8, 34, 0.8), black, -1, 17, sz);
+      leg.rotation.x = sz > 0 ? -0.12 : 0.12;
+    }
+    const back = addBox(g, new THREE.BoxGeometry(0.8, 32, 0.8), black, -6, 16, 0);
+    back.rotation.z = -0.25;
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 20, 15),
+      [
+        new THREE.MeshStandardMaterial({ map: lectureBannerTexture('OFFICE HOURS'), roughness: 0.7 }),
+        black,
+        black,
+        black,
+        black,
+        black,
+      ],
+    );
+    pad.position.set(0.2, 24, 0);
+    pad.rotation.x = Math.PI / 2;
+    pad.rotation.y = 0;
+    g.add(pad);
+  }
+  return g;
+}
+
+/** Pit-style lecture hall with tiered black seats, a projector screen, lectern and loose furniture. */
+export function buildLectureHallInterior(textures?: CityTexturePack): THREE.Group {
+  const I = LECTURE_HALL_INTERIOR;
+  const group = new THREE.Group();
+  const W = I.maxX - I.minX;
+  const cx = I.centerX;
+  const H = I.ceilingY;
+
+  const carpet = new THREE.MeshStandardMaterial({ color: '#25262b', roughness: 0.95 });
+  const riser = new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.8 });
+  const gold = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.65, roughness: 0.3 });
+  const black = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.55 });
+  const seatMat = new THREE.MeshStandardMaterial({ color: '#16161a', roughness: 0.7 });
+  const woodPanel = new THREE.MeshStandardMaterial({ color: '#8a5a34', map: tiled(textures?.woodPlankMap), roughness: 0.6 });
+  const stageWood = new THREE.MeshStandardMaterial({ color: '#9a6a3e', map: tiled(textures?.woodPlankMap), roughness: 0.5 });
+  const acoustic = new THREE.MeshStandardMaterial({ color: '#2d2f35', roughness: 0.95 });
+  const ceilingMat = new THREE.MeshStandardMaterial({ color: '#1c1d21', roughness: 0.9, side: THREE.DoubleSide });
+
+  // Stage (pit floor)
+  const stage = new THREE.Mesh(new THREE.PlaneGeometry(W, I.stageMaxY - I.minY), stageWood);
+  stage.rotation.x = -Math.PI / 2;
+  stage.position.set(cx, 0.05, (I.minY + I.stageMaxY) / 2);
+  stage.receiveShadow = true;
+  group.add(stage);
+
+  // Seating tiers stepping up to the back landing, each edged with a gold nosing
+  for (let k = 0; k <= I.tiers; k++) {
+    const y0 = I.stageMaxY + k * I.tierDepth;
+    const top = I.tierRise * (k + 1);
+    const depth = I.maxY - y0;
+    addBox(group, new THREE.BoxGeometry(W, top, depth), k === I.tiers ? carpet : riser, cx, top / 2, y0 + depth / 2);
+    const tread = new THREE.Mesh(new THREE.PlaneGeometry(W, k === I.tiers ? depth : I.tierDepth), carpet);
+    tread.rotation.x = -Math.PI / 2;
+    tread.position.set(cx, top + 0.05, y0 + (k === I.tiers ? depth : I.tierDepth) / 2);
+    group.add(tread);
+    addBox(group, new THREE.BoxGeometry(W, 1.2, 2), gold, cx, top - 0.4, y0 + 1);
+  }
+
+  // Rows of black seats with a desk counter in front of each row
+  const seatSpots: Array<{ x: number; y: number; z: number }> = [];
+  const backSpots: Array<{ x: number; y: number; z: number }> = [];
+  const goldSpots: Array<{ x: number; y: number; z: number }> = [];
+  for (let k = 0; k < I.tiers; k++) {
+    const y0 = I.stageMaxY + k * I.tierDepth;
+    const floorZ = I.tierRise * (k + 1);
+    for (const b of I.seatBlocks) {
+      const bw = b.maxX - b.minX;
+      const bx = (b.minX + b.maxX) / 2;
+      addBox(group, new THREE.BoxGeometry(bw, 1.6, 9), black, bx, floorZ + 12.5, y0 + 9);
+      addBox(group, new THREE.BoxGeometry(bw, 12, 1.4), black, bx, floorZ + 6, y0 + 13);
+      addBox(group, new THREE.BoxGeometry(bw, 0.6, 0.8), gold, bx, floorZ + 13.4, y0 + 4.7);
+      const n = Math.floor(bw / 22);
+      for (let i = 0; i < n; i++) {
+        const sx = b.minX + (bw - (n - 1) * 22) / 2 + i * 22;
+        seatSpots.push({ x: sx, y: floorZ + 7, z: y0 + 25 });
+        backSpots.push({ x: sx, y: floorZ + 13, z: y0 + 31 });
+        goldSpots.push({ x: sx, y: floorZ + 19.4, z: y0 + 31 });
+      }
+    }
+  }
+  addInstances(group, new THREE.BoxGeometry(16, 3, 11), seatMat, seatSpots);
+  addInstances(group, new THREE.BoxGeometry(16, 14, 2.4), seatMat, backSpots);
+  addInstances(group, new THREE.BoxGeometry(16.2, 1.2, 2.6), gold, goldSpots);
+
+  // Walls: wood slats on the screen wall, dark acoustic panels elsewhere, a gold band all round
+  const wallT = 4;
+  addBox(group, new THREE.BoxGeometry(W + wallT * 2, H, wallT), woodPanel, cx, H / 2, I.minY - wallT / 2);
+  addBox(group, new THREE.BoxGeometry(W + wallT * 2, H, wallT), acoustic, cx, H / 2, I.maxY + wallT / 2);
+  for (const s of [-1, 1]) {
+    addBox(group, new THREE.BoxGeometry(wallT, H, I.maxY - I.minY), acoustic, cx + s * (W / 2 + wallT / 2), H / 2, I.centerY);
+    addBox(group, new THREE.BoxGeometry(1.2, 2.4, I.maxY - I.minY), gold, cx + s * (W / 2 - 0.6), 104, I.centerY);
+  }
+  addBox(group, new THREE.BoxGeometry(W, 2.4, 1.2), gold, cx, 104, I.maxY - 0.6);
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, I.maxY - I.minY), ceilingMat);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.set(cx, H, I.centerY);
+  group.add(ceiling);
+  const panelMat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff7e6', emissiveIntensity: 1 });
+  const lightSpots: Array<{ x: number; y: number; z: number }> = [];
+  for (let lx = I.minX + 60; lx < I.maxX; lx += 90) {
+    for (let ly = I.minY + 50; ly < I.maxY; ly += 90) lightSpots.push({ x: lx, y: H - 0.5, z: ly });
+  }
+  const lightGeo = new THREE.BoxGeometry(30, 0.6, 30);
+  addInstances(group, lightGeo, panelMat, lightSpots);
+  const lamps: Array<[number, number, number, number]> = [
+    [cx, 120, 8440, 320],
+    [cx - 120, 130, 8620, 260],
+    [cx + 120, 130, 8620, 260],
+    [cx, 135, 8760, 220],
+  ];
+  for (const [lx, ly, lz, power] of lamps) {
+    const l = new THREE.PointLight('#fff4e0', power, 380, 1.3);
+    l.position.set(lx, ly, lz);
+    group.add(l);
+  }
+
+  // Projector screen with today's slide, and a black-and-gold banner above it
+  const scr = I.screen;
+  addBox(group, new THREE.BoxGeometry(scr.width + 6, scr.height + 6, 1.4), black, scr.x, scr.bottomZ + scr.height / 2, I.minY + 0.8);
+  const slideMat = new THREE.MeshBasicMaterial({ map: lectureSlideTexture() });
+  const blankMat = new THREE.MeshBasicMaterial({ color: '#d4d4d8' });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(scr.width, scr.height), slideMat);
+  screen.position.set(scr.x, scr.bottomZ + scr.height / 2, I.minY + 1.6);
+  group.add(screen);
+  const banner = new THREE.Mesh(new THREE.PlaneGeometry(150, 18.75), new THREE.MeshBasicMaterial({ map: lectureBannerTexture('FOX VALLEY CAMPUS') }));
+  banner.position.set(scr.x, scr.bottomZ + scr.height + 14, I.minY + 1.2);
+  group.add(banner);
+
+  // Demo table on the stage (fixed), with a laptop
+  const t = I.demoTable;
+  addBox(group, new THREE.BoxGeometry(t.maxX - t.minX, 2, t.maxY - t.minY), black, (t.minX + t.maxX) / 2, 17, (t.minY + t.maxY) / 2);
+  addBox(group, new THREE.BoxGeometry(t.maxX - t.minX - 2, 15, 2), woodPanel, (t.minX + t.maxX) / 2, 8, t.maxY - 1);
+  addBox(group, new THREE.BoxGeometry(1.2, 15.4, 2.2), gold, t.minX + 2, 8, t.maxY - 1);
+  addBox(group, new THREE.BoxGeometry(1.2, 15.4, 2.2), gold, t.maxX - 2, 8, t.maxY - 1);
+  addBox(group, new THREE.BoxGeometry(12, 0.6, 8), new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.7, roughness: 0.3 }), (t.minX + t.maxX) / 2 + 20, 18.4, (t.minY + t.maxY) / 2);
+
+  // Double doors and an exit sign at the back of the landing
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#2a2a2a', roughness: 0.5 });
+  addBox(group, new THREE.BoxGeometry(44, 32, 1.2), doorMat, I.exitDoor.x, I.landingZ + 16, I.maxY - 0.6);
+  addBox(group, new THREE.BoxGeometry(1, 30, 1.6), gold, I.exitDoor.x, I.landingZ + 16, I.maxY - 1);
+  const exitSign = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 1.2), new THREE.MeshStandardMaterial({ color: '#7f1d1d', emissive: '#ef4444', emissiveIntensity: 1.2 }));
+  exitSign.position.set(I.exitDoor.x, I.landingZ + 40, I.maxY - 1.2);
+  group.add(exitSign);
+
+  // Projector beam from the cart to the screen while the cart stands
+  const beamMat = new THREE.MeshBasicMaterial({ color: '#fff7d6', transparent: true, opacity: 0.07, depthWrite: false });
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4, 1, true), beamMat);
+  group.add(beam);
+
+  // Loose furniture, moved every frame from the game state
+  const propMeshes = new Map<string, { outer: THREE.Group; tilt: THREE.Group; inner: THREE.Group }>();
+  for (const p of createLectureHallProps()) {
+    const outer = new THREE.Group();
+    const tiltG = new THREE.Group();
+    const inner = buildLecturePropMesh(p.kind, textures);
+    tiltG.add(inner);
+    outer.add(tiltG);
+    group.add(outer);
+    propMeshes.set(p.id, { outer, tilt: tiltG, inner });
+  }
+
+  const beamFrom = new THREE.Vector3();
+  const beamTo = new THREE.Vector3();
+  const beamDir = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  group.userData.lectureAnim = (props: LectureHallProp[]): void => {
+    let projectorOn = false;
+    for (const p of props) {
+      const m = propMeshes.get(p.id);
+      if (!m) continue;
+      const sink = LECTURE_PROP_RADIUS[p.kind] * 0.85 * Math.sin(p.tilt);
+      m.outer.position.set(p.x, p.z + sink, p.y);
+      m.outer.rotation.y = -p.fallDir;
+      m.tilt.rotation.z = -p.tilt;
+      m.inner.rotation.y = -(p.angle - p.fallDir);
+      if (p.kind === 'cart' && p.tilt < 0.15) {
+        projectorOn = true;
+        beamFrom.set(p.x + Math.cos(p.angle) * 6, p.z + 23, p.y + Math.sin(p.angle) * 6);
+      }
+    }
+    screen.material = projectorOn ? slideMat : blankMat;
+    beam.visible = projectorOn;
+    if (projectorOn) {
+      beamTo.set(scr.x, scr.bottomZ + scr.height / 2, I.minY + 2);
+      beamDir.subVectors(beamFrom, beamTo);
+      const len = beamDir.length();
+      beam.position.copy(beamTo).addScaledVector(beamDir, 0.5);
+      beam.scale.set(scr.width * 0.62, len, scr.height * 0.62);
+      beam.quaternion.setFromUnitVectors(up, beamDir.normalize());
+    }
+  };
+  return group;
 }
