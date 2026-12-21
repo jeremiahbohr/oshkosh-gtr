@@ -246,7 +246,6 @@ export class WelcomeScreen {
       ${this.renderRadioBarHtml()}
       <div class="welcome-title-layout">
         <div class="welcome-brand-block">
-          <div class="welcome-eyebrow">OPEN-WORLD 3D SANDBOX</div>
           <h1 class="welcome-logo">OSHKOSH GTR</h1>
           <div class="welcome-subtitle">OSHKOSH • LAMBEAU NORTH • SAN BOHR CITY</div>
           <p class="welcome-tagline">Fox River Drawbridge • Lake Winnebago Marina • Deb's Spare Time • Lambeau Tailgate • Bohr Bay</p>
