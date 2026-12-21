@@ -1,5 +1,5 @@
 /**
- * InteriorBuilders — All 6 enterable indoor 3D room environments for Leonida Bay.
+ * InteriorBuilders — All 6 enterable indoor 3D room environments for Bohr Bay.
  *
  * Extracted from LandmarkBuilders.ts to give enterable interiors (Safehouse Villa,
  * Gas Stations, Corner Bodegas, Gun Shop, Retro Diners, and the 3-Story Parking Garage)
@@ -1488,7 +1488,7 @@ export function buildCornerStoreInterior(
   return group;
 }
 
-/** Builds a sculpted 3D mounted rifle/shotgun/pistol silhouette for Leonida Gun & Tactical's wall racks. */
+/** Builds a sculpted 3D mounted rifle/shotgun/pistol silhouette for San Bohr Gun & Tactical's wall racks. */
 function buildMountedWallGun(kind: 'pistol' | 'shotgun' | 'rifle' | 'smg'): THREE.Group {
   const g = new THREE.Group();
   const steelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.88, roughness: 0.24 });

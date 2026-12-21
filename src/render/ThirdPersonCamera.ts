@@ -348,7 +348,7 @@ export class ThirdPersonCamera {
     this.camera.lookAt(this.currentLook);
   }
 
-  /** Sweeping aerial panorama across Leonida Bay for the GTA Welcome / Title Screen. */
+  /** Sweeping aerial panorama across Bohr Bay for the GTA Welcome / Title Screen. */
   updateTitleOrbit(centerX: number, centerY: number, timeSec: number): void {
     const orbitAngle = timeSec * 0.11;
     const radius = 560;

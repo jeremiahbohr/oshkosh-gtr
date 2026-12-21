@@ -1,5 +1,5 @@
 /**
- * LandmarkBuilders — Handcrafted 3D singular landmarks for Leonida Bay.
+ * LandmarkBuilders — Handcrafted 3D singular landmarks for Bohr Bay.
  *
  * Builds:
  * - Prominent Vault Plaza Water Fountain (multi-tier limestone basin, glowing cyan water, spout)

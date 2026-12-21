@@ -1080,7 +1080,7 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
 
   addFoxValleyCampus(buildings, palms, extraColliders, pois);
 
-  // Dummy out unused Leonida Bay coastal features
+  // Dummy out unused Bohr Bay coastal features
   const fountain = { x: -500, y: -500, outerRadius: 1, basinRadius: 0 };
   const grocery = { x: -500, y: -500, w: 10, h: 10, doorCenterX: -495, doorWidth: 4, wallThickness: 2 };
   const pier = { x: -500, y: -500, width: 10, length: 10 };

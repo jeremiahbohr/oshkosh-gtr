@@ -1461,7 +1461,7 @@ function createCarGrilleTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Tier 4 crisp Leonida coastal license plate texture for front/rear bumpers. */
+/** Tier 4 crisp San Bohr coastal license plate texture for front/rear bumpers. */
 function createLicensePlateTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
@@ -4477,7 +4477,7 @@ const containerTexCache = new Map<string, THREE.CanvasTexture>();
 
 /**
  * Generates corrugated steel intermodal shipping container textures with bold freight
- * line stencils (`LEONIDA FREIGHT`, `PORT MARINA`, `VICE CARGO`, etc.) and ISO serial markings.
+ * line stencils (`BOHR BAY FREIGHT`, `PORT MARINA`, `VICE CARGO`, etc.) and ISO serial markings.
  */
 export function createShippingContainerTexture(
   brand: string,

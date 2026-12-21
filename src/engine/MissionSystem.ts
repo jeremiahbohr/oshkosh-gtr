@@ -1,5 +1,5 @@
 /**
- * Deep module managing the 11-mission 3-Act Campaign Ladder & street jobs across Leonida Bay.
+ * Deep module managing the 11-mission 3-Act Campaign Ladder & street jobs across Bohr Bay.
  */
 
 import { dist } from '../shared/math';

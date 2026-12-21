@@ -1,5 +1,5 @@
 /**
- * CityMap — Deep spatial query module for the expanded 7800 × 6000 Leonida Bay city.
+ * CityMap — Deep spatial query module for the expanded 7800 × 6000 Bohr Bay city.
  *
  * Hides all building/collider tests, curved road-segment geometry, bridge deck checks,
  * water depth queries (Atlantic Ocean, Cypress River, Park Pond, Vault Fountain),
@@ -252,7 +252,7 @@ export class CityMap {
       return { inWater: false, depth: 0, kind: 'none' };
     }
 
-    // 1. Prominent Vault Plaza Water Fountain (Leonida Bay)
+    // 1. Prominent Vault Plaza Water Fountain (Bohr Bay)
     if (this.hasFountain) {
       const dFountain = dist(x, y, this.fountain.x, this.fountain.y);
       if (dFountain <= this.fountain.basinRadius) {
@@ -293,7 +293,7 @@ export class CityMap {
       }
     }
 
-    // 4. Winding River (Cypress River in Leonida Bay / Fox River in Oshkosh)
+    // 4. Winding River (Cypress River in Bohr Bay / Fox River in Oshkosh)
     const riverDepth = this.getRiverDepthAt(x, y);
     if (riverDepth > 0) return { inWater: true, depth: riverDepth, kind: 'river' };
 

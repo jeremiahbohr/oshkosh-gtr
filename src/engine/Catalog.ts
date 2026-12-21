@@ -966,7 +966,7 @@ export const GAS_STATION_INTERIOR = {
 } as const;
 
 /**
- * Shared indoor coordinates for any enterable Corner Store / Bodega across Leonida Bay.
+ * Shared indoor coordinates for any enterable Corner Store / Bodega across Bohr Bay.
  * Offers Fresh Deli Sandwiches (`$12`) OR robbing the glowing register (`$25–$135`).
  */
 export const CORNER_STORE_INTERIOR = {
@@ -995,7 +995,7 @@ export const CORNER_STORE_INTERIOR = {
 } as const;
 
 /**
- * Shared indoor coordinates for Leonida Gun & Tactical (`gun_shop`).
+ * Shared indoor coordinates for San Bohr Gun & Tactical (`gun_shop`).
  * Display counters & weapon racks where Jon Jon purchases weapons, ammo & armor.
  */
 export const GUN_SHOP_INTERIOR = {
@@ -1261,7 +1261,7 @@ export function getGunShopDiscount(rep: number): number {
 export const PROMINENT_MIN_PROPERTIES = 3;
 export const PROMINENT_MIN_DAILY_INCOME = 1100;
 
-/** Data-driven per-city rival factions (scaled seamlessly between Oshkosh and Leonida Bay). */
+/** Data-driven per-city rival factions (scaled seamlessly between Oshkosh and Bohr Bay). */
 export const CITY_RIVALS: Record<CityId, CityRivalSpec> = {
   leonida_bay: {
     id: 'crimson_syndicate',
@@ -1537,7 +1537,7 @@ export const CAMPAIGN_MISSIONS: CampaignMissionSpec[] = [
     ],
   },
 
-  // Act 3 — Kingpin of Leonida Bay
+  // Act 3 — Kingpin of Bohr Bay
   {
     id: 'vault_prep_wheels',
     act: 3,

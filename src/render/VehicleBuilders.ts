@@ -1,5 +1,5 @@
 /**
- * VehicleBuilders — Tier 4 smooth beveled 3D automotive builders for Leonida Bay.
+ * VehicleBuilders — Tier 4 smooth beveled 3D automotive builders for Bohr Bay.
  *
  * Extracted from MeshBuilders.ts to keep vehicle silhouettes, transparent glass greenhouses,
  * seated 3D driver syncing, and retro 1974 pickup details cleanly isolated.
@@ -228,7 +228,7 @@ function getVehicleProfileGeometries(kind: VehicleKind): {
     bodyShape.lineTo(-halfL + 0.8, 1.8);
     bodyShape.closePath();
   } else {
-    // Smooth rounded Pursuit Interceptor sedan (cruiser_pd) & Leonida Cab (city_cab)
+    // Smooth rounded Pursuit Interceptor sedan (cruiser_pd) & San Bohr Cab (city_cab)
     bodyShape.moveTo(-halfL + 1.4, 0.9);
     bodyShape.lineTo(halfL - 2.4, 0.9);
     bodyShape.quadraticCurveTo(halfL + 0.6, 3.2, halfL - 1.2, 6.2);

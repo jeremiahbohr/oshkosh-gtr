@@ -2197,7 +2197,7 @@ export class HudController {
       }
     }
 
-    // Winding River (Cypress River in Leonida / Fox River in Oshkosh) with glowing bank edge
+    // Winding River (Cypress River in Bohr Bay / Fox River in Oshkosh) with glowing bank edge
     if (city.riverPoints.length >= 2) {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = (city.riverHalfWidth * 2 + 16) * sx;

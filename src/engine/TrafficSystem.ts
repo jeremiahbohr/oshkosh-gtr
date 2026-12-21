@@ -1,5 +1,5 @@
 /**
- * Deep module managing ambient Leonida Bay civilian traffic, parked cars, and pedestrians.
+ * Deep module managing ambient Bohr Bay civilian traffic, parked cars, and pedestrians.
  *
  * Balances district life:
  * - High civilian traffic ratio (26 active civilian vehicles weighted by road prominence:
@@ -378,7 +378,7 @@ export class TrafficSystem {
     const isLateNight = h >= 23.5 || h < 7.0;
     const { vehicleMult, pedMult } = getTrafficDensityMultiplier(timeOfDay);
 
-    // Seed strolling shoppers right inside the Closed-Off Street Market (Leonida Bay only)
+    // Seed strolling shoppers right inside the Closed-Off Street Market (Bohr Bay only)
     const marketCount = city.hasStreetMarket ? (isLateNight ? 2 : 6) : 0;
     for (let i = 0; i < marketCount; i++) {
       const style = PED_PALETTE[i % PED_PALETTE.length];

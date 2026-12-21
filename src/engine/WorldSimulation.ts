@@ -1,5 +1,5 @@
 /**
- * WorldSimulation — Top-level deep module for all game logic in Leonida Bay.
+ * WorldSimulation — Top-level deep module for all game logic in Bohr Bay.
  *
  * Orchestrates:
  * - 24-hour real-time temporal cycle (24 game hours = 30 real minutes)
@@ -1760,7 +1760,7 @@ export class WorldSimulation {
     this.seedDynamicProps();
   }
 
-  /** Travels seamlessly between Oshkosh, Lambeau North & Leonida Bay while carrying over protagonist progression & current vehicle. */
+  /** Travels seamlessly between Oshkosh, Lambeau North & Bohr Bay while carrying over protagonist progression & current vehicle. */
   switchCity(
     targetCityId: CityId,
     events: WorldEvent[] = this.pendingUiEvents,
@@ -3415,7 +3415,7 @@ export class WorldSimulation {
     }
   }
 
-  /** Seeds the 10 hidden world exploration weapon & armor pickups across Leonida Bay. */
+  /** Seeds the 10 hidden world exploration weapon & armor pickups across Bohr Bay. */
   private seedHiddenWorldPickups(): void {
     if (this.city.cityId !== 'leonida_bay') return;
     for (const spot of HIDDEN_CITY_PICKUPS) {

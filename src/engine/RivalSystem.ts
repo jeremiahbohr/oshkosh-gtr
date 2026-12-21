@@ -1,7 +1,7 @@
 /**
  * Headless Per-City Rival Gang & Prominent Citizen Police-Backing System.
  *
- * Designed around `CityRivalSpec` so Leonida Bay's Crimson Syndicate and future regions
+ * Designed around `CityRivalSpec` so Bohr Bay's Crimson Syndicate and future regions
  * (such as Oshkosh) share one clean state machine:
  * - High Street Rep escalates rival aggression across turf & contested districts
  * - Prominent Citizen standing (owned properties / daily income) brings friendly Neon PD

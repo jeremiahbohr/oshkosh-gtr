@@ -1,7 +1,7 @@
 /**
  * WelcomeScreen — Dedicated GTA Title Screen, Save-Slot Launcher, and Live 3D Avatar Creator.
  *
- * Renders cleanly over the live 3D WebGL Leonida Bay viewport (zero extra WebGL contexts!):
+ * Renders cleanly over the live 3D WebGL Bohr Bay viewport (zero extra WebGL contexts!):
  * - `'title'` mode: Cinematic GTA title menu + Quick Play controls over an orbiting 3D aerial vista.
  * - `'load'` mode: Full campaign save-slot browser with Load & Delete actions.
  * - `'creator'` mode: Right-docked interactive Male/Female 3D Avatar Creator leaving the left viewport

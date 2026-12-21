@@ -1120,7 +1120,7 @@ export interface WorldState {
   cityId: CityId;
   /** True when the calendar month triggers Oshkosh snowstorms & winter coats (Nov–Mar). */
   isWinterSeason: boolean;
-  /** Once-per-day Fox River Main St Drawbridge state (non-null in Oshkosh, null in Leonida Bay). */
+  /** Once-per-day Fox River Main St Drawbridge state (non-null in Oshkosh, null in Bohr Bay). */
   drawbridge: DrawbridgeState | null;
   /** 0..24 in-game hours (24 hours = 30 real minutes). */
   timeOfDay: number;
@@ -1174,7 +1174,7 @@ export interface WorldState {
   gpsWaypoint: GpsWaypoint | null;
   /** Persistent Personal Garage (up to 3 saved cars stored at Palm Heights Safehouse). */
   personalGarage: SavedGarageVehicle[];
-  /** Owned Leonida Bay commercial properties & executive real estate. */
+  /** Owned Bohr Bay commercial properties & executive real estate. */
   ownedProperties: PropertyId[];
   /** Accrued passive business income waiting to be collected by the player. */
   pendingPropertyIncome: number;

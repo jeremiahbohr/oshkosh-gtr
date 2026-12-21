@@ -1,5 +1,5 @@
 /**
- * MeshBuilders — Tier 2 Sculpted 3D Geometry builders for Leonida Bay.
+ * MeshBuilders — Tier 2 Sculpted 3D Geometry builders for Bohr Bay.
  *
  * Replaces raw boxy primitives with:
  * - Beveled extruded automotive silhouettes with clearcoat PBR paint, steering front wheels,

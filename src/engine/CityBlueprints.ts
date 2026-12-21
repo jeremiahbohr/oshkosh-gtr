@@ -1,5 +1,5 @@
 /**
- * CityBlueprints — Declarative master plan for the 7800 × 6000 Leonida Bay open world.
+ * CityBlueprints — Declarative master plan for the 7800 × 6000 Bohr Bay open world.
  *
  * Ousterhout design principle (separating world layout from spatial queries):
  * - Defines asymmetric district grids, curved parkway & park roads, the winding Cypress
@@ -633,7 +633,7 @@ export function buildLeonidaBayBlueprint(seed = 3052026): CityBlueprintData {
     extraColliders.push({ ...gs.storeRect });
   }
 
-  // 3h. Singular Civic Clock Tower Landmark in Downtown block 2,1 & Leonida Gun & Tactical in 3,3
+  // 3h. Singular Civic Clock Tower Landmark in Downtown block 2,1 & San Bohr Gun & Tactical in 3,3
   buildings.push(
     {
       id: 'b_civic_clock_tower',
@@ -1058,7 +1058,7 @@ export function buildLeonidaBayBlueprint(seed = 3052026): CityBlueprintData {
     }
   }
 
-  // 6. Points of Interest across the expanded 6-district Leonida Bay!
+  // 6. Points of Interest across the expanded 6-district Bohr Bay!
   const safehouseSpawn: Vec2 = { x: 1180, y: 1180 };
   const policeHqSpawn: Vec2 = { x: 840, y: 4920 };
 
@@ -1899,7 +1899,7 @@ function buildSolidDowntownBlock(
       curX += pw + seam;
 
       if (pw < 85 || rectNearRiver(px, py, pw, row.h)) continue;
-      // Reserve Civic Clock Tower plot in block 2,1, Leonida Gun & Tactical in block 3,3, & Gas Station parcels
+      // Reserve Civic Clock Tower plot in block 2,1, San Bohr Gun & Tactical in block 3,3, & Gas Station parcels
       if (key === '2,1' && rectsOverlap(px, py, pw, row.h, 2470, 1255, 240, 240)) continue;
       if (key === '3,3' && rectsOverlap(px, py, pw, row.h, 3520, 2994, 185, 190)) continue;
       if (

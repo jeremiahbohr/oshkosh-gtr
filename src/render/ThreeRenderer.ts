@@ -1,5 +1,5 @@
 /**
- * ThreeRenderer — Full 3D WebGL GTA renderer for the 7800 × 6000 Leonida Bay world.
+ * ThreeRenderer — Full 3D WebGL GTA renderer for the 7800 × 6000 Bohr Bay world.
  *
  * Features:
  * - Continuous 24-hour Day/Night cycle (`DayNightLighting`: sunrise, bright day, sunset, neon night)
@@ -1425,7 +1425,7 @@ export class ThreeRenderer {
     this.loadedCityId = city.cityId;
     const out = this.outdoorCityGroup;
 
-    // 1. Textured urban base terminating at Ocean Strip boardwalk (Leonida Bay) OR Oshkosh / Lambeau Midwest pads
+    // 1. Textured urban base terminating at Ocean Strip boardwalk (Bohr Bay) OR Oshkosh / Lambeau Midwest pads
     if (city.cityId === 'oshkosh') {
       const forestBaseMat = new THREE.MeshStandardMaterial({
         color: '#2c4c32',
@@ -1505,7 +1505,7 @@ export class ThreeRenderer {
       out.add(urbanGround);
     }
 
-    // 2. Coastal boardwalk, beach, and ocean (Leonida Bay) OR freshwater lakes + greenbelt (Oshkosh)
+    // 2. Coastal boardwalk, beach, and ocean (Bohr Bay) OR freshwater lakes + greenbelt (Oshkosh)
     if (city.hasBoardwalk) {
       out.add(buildOceanBoardwalk(city, this.textures));
     }
@@ -1583,7 +1583,7 @@ export class ThreeRenderer {
       }
     }
 
-    // 3. Winding River (Cypress River in Leonida / Fox River in Oshkosh) & Elevated Bridges
+    // 3. Winding River (Cypress River in Bohr Bay / Fox River in Oshkosh) & Elevated Bridges
     if (city.riverPoints.length >= 2 || city.bridges.length > 0) {
       out.add(buildCypressRiverAndBridges(city, this.riverTexture));
     }
