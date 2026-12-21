@@ -611,6 +611,19 @@ export class CityMap {
     return false;
   }
 
+  /** Tallest building roof (world units) covering this point, or 0 over open ground. Used by airplanes. */
+  getRoofHeightAt(x: number, y: number, margin = 0): number {
+    let top = 0;
+    for (let i = 0; i < this.buildings.length; i++) {
+      const b = this.buildings[i];
+      if (b.height <= top) continue;
+      if (pointInRect(x, y, b.x - margin, b.y - margin, b.w + margin * 2, b.h + margin * 2)) {
+        top = b.height;
+      }
+    }
+    return top;
+  }
+
   pointInsideBuilding(x: number, y: number, margin = 0): boolean {
     for (let i = 0; i < this.buildings.length; i++) {
       const b = this.buildings[i];

@@ -51,7 +51,13 @@ export type VehicleKind =
   | 'exotic_hyper'
   | 'cyber_truck'
   | 'lake_runabout'
-  | 'pontoon_boat';
+  | 'pontoon_boat'
+  | 'plane_high_wing'
+  | 'plane_cub'
+  | 'plane_warbird'
+  | 'plane_biplane'
+  | 'plane_sport'
+  | 'plane_racer';
 
 export type NpcRole = 'civilian' | 'officer' | 'rogue_drone' | 'cashier' | 'rival';
 
@@ -429,6 +435,12 @@ export interface VehicleSpec {
   palette: string[];
   neonColor: string;
   isBoat?: boolean;
+  /** True for the flyable EAA airplanes. */
+  isPlane?: boolean;
+  /** Airplanes only: ground speed needed before the nose can lift off. */
+  takeoffSpeed?: number;
+  /** Airplanes only: below this airspeed in the air the nose drops (stall). */
+  stallSpeed?: number;
 }
 
 export interface CarjackState {
@@ -588,6 +600,14 @@ export interface VehicleEntity {
   isIndoorGarage?: boolean;
   /** Dedicated Oshkosh southern-most retail corridor direction (+1 eastbound, -1 westbound). */
   corridorDir?: 1 | -1;
+  /** Airplanes only: true while off the ground. Altitude lives in `z`. */
+  airborne?: boolean;
+  /** Airplanes only: flight-path angle in radians (+ climbing, - diving). */
+  pitch?: number;
+  /** Airplanes only: bank angle in radians (+ right wing down). */
+  roll?: number;
+  /** Airplanes only: throttle lever setting 0..1 that stays where the pilot left it. */
+  planeThrottle?: number;
 }
 
 export interface NpcEntity {
@@ -810,6 +830,8 @@ export interface InputState {
   aimZone?: 'upper' | 'lower';
   weaponSlotPressed: number | null; // 1..8
   weaponCycleDelta?: number; // +1 / -1 from Tab or Mouse Wheel
+  /** Airplanes only: -1 dive .. +1 climb (Space/W/CLIMB vs Shift/S/DIVE). */
+  pitchInput?: number;
 }
 
 /** Transient events emitted during a simulation step for rendering particles and audio cues. */

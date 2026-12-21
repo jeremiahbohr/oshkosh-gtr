@@ -8,7 +8,7 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 
 ## World Highlights
 
-- **Oshkosh, WI:** Drive across downtown Main Street, check out the **EAA Grounds** aircraft ramp, raise/cruise under the **Fox River Drawbridge**, launch boats from the **Oshkosh Marina** across Lake Winnebago and Lake Butte des Morts, deliver hot pizzas near campus, or sit down for a **Friday Fish Fry**.
+- **Oshkosh, WI:** Drive across downtown Main Street, climb into one of six planes on the **EAA Grounds** ramp and fly over the city, raise/cruise under the **Fox River Drawbridge**, launch boats from the **Oshkosh Marina** across Lake Winnebago and Lake Butte des Morts, deliver hot pizzas near campus, or sit down for a **Friday Fish Fry**.
 - **Lambeau North:** Head up North Jackson to packed parking rows, RVs, free brats on Gordy's grill, cornhole courts, and loud tailgaters wearing cheeseheads.
 - **San Bohr City:** Cruise coastal Ocean Strip, dodge five levels of police heat, raid the 3-Story Parking Garage, buy up businesses for passive daily income, hit the Boardwalk Neon Arcade, and tackle the multi-act story campaign.
 
@@ -37,11 +37,23 @@ An open-world 3D browser sandbox built with Three.js & TypeScript. Cruise **Oshk
 - **Sun / Rain / Snow Weather Toggle:** `K`
 - **Command Guide & Saves:** `H` (Guide) • `ESC` (Pause & Save)
 
+### Flying (EAA Grounds planes)
+
+Walk up to any of the six planes on the EAA museum ramp and press `E` (or `USE`).
+
+- **Throttle:** `↑` / `↓` (or push the stick forward / back). The throttle stays where you leave it.
+- **Steer on the ground / bank and turn in the air:** `←` / `→` (or stick left / right)
+- **Climb:** hold `Space` or `W` (touch: `CLIMB`). Once the speedometer says **HOLD CLIMB!**, holding it lifts you off.
+- **Dive / descend:** hold `Shift` or `S` (touch: `DIVE`). Near the ground the nose flattens out by itself, so holding `DIVE` lands you gently.
+- **Let go** and the plane levels its wings and holds altitude. Fly too slowly and it stalls and drops its nose.
+- **Get out:** land, slow down, then `E` / `USE`. Hitting a building or the ground nose-first wrecks the plane; a new one waits back at EAA.
+
 ### Touch (iPad and phones)
 
 - **Move / Drive:** left-thumb joystick (it appears wherever your thumb lands in the lower-left)
 - **Look Around:** drag a finger anywhere on the 3D view
 - **Buttons (lower-right):** `ATTACK` (hold), `USE` to interact or enter vehicles, `SPRINT` / `NITRO` (hold), `AIM` toggle on foot, `DRIFT` (hold) in vehicles, `WEAPON` cycle, `CAM` view, `MAP` city map
+- **In a plane:** the stick sets throttle and turns; the big `CLIMB` button and `DIVE` above it replace the weapon buttons
 - **Phone, Map, Guide, Save, Radio:** tap the buttons in the top-left bar (icons only on phones)
 - **Clear the screen:** tap `HIDE` in the top-right corner to hide everything except the touch controls; tap `HUD` to bring it back
 
@@ -52,6 +64,7 @@ Plug in a controller and press any button to wake it up.
 - **Move / Steer:** left stick • **Look Around:** right stick • **Camera View:** click right stick
 - **On Foot:** `RT` attack • `LT` aim • `A` / `✕` sprint (or click left stick)
 - **Driving:** `RT` gas • `LT` brake / reverse • `A` / `✕` nitro • `B` / `◯` drift • `X` / `▢` fire
+- **Flying:** `RT` / `LT` throttle up / down • left stick to turn • `B` / `◯` climb • `A` / `✕` dive
 - **Enter / Exit / Interact:** `Y` / `△` • **Weapons:** `LB` / `RB`
 - **Pause & Save:** `Start` / `Options` • **Map:** `Back` / `Share` • **D-pad:** up phone, down lane assist, left / right radio
 - **Menus:** d-pad or left stick to move, `A` / `✕` to pick, `B` / `◯` to close

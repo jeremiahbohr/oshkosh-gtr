@@ -11,7 +11,7 @@ import type {
   VehicleEntity,
   WorldEvent,
 } from '../shared/types';
-import { isBoatVehicle, VEHICLE_SPECS } from './Catalog';
+import { isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from './Catalog';
 import type { CityMap } from './CityMap';
 
 export interface VehicleControlInput {
@@ -23,6 +23,8 @@ export interface VehicleControlInput {
   nitroDrainMult?: number;
   laneAssist?: boolean;
   gripMult?: number;
+  /** Airplanes only: -1 dive .. +1 climb. */
+  pitch?: number;
 }
 
 export interface PedHitResult {
@@ -210,6 +212,237 @@ function stepBoatPhysics(
   return { impactSpeed: 0, wreckedNow: false, sunkNow: false };
 }
 
+/** Height above the ground (world units) where an airplane stops touching cars, people and props. */
+export const PLANE_CLEARANCE_Z = 24;
+const PLANE_CEILING_Z = 1500;
+const PLANE_MAX_PITCH = 0.42;
+const PLANE_MAX_ROLL = 0.78;
+const PLANE_GRAVITY = 230;
+/** Sink rate (units/s) a pilot can touch down at without damage; up to 2x is a hard landing. */
+const PLANE_SAFE_SINK = 120;
+
+/** True when this vehicle is an airplane that is off the ground. */
+export function isAirborneVehicle(v: VehicleEntity): boolean {
+  return Boolean(v.airborne) && v.z > PLANE_CLEARANCE_Z;
+}
+
+/**
+ * Arcade flight model for the EAA airplanes. The throttle is a lever (stick forward/back moves
+ * it and it stays put); left/right banks and turns; climb/dive changes the flight-path angle and
+ * the plane levels itself when you let go. On the ground it taxis like a slow car.
+ */
+function stepPlanePhysics(
+  v: VehicleEntity,
+  ctrl: VehicleControlInput,
+  city: CityMap,
+  dt: number,
+  events: WorldEvent[],
+): { impactSpeed: number; wreckedNow: boolean; sunkNow: boolean } {
+  const spec = VEHICLE_SPECS[v.kind];
+  const takeoffSpeed = spec.takeoffSpeed ?? spec.maxSpeed * 0.4;
+  const stallSpeed = spec.stallSpeed ?? takeoffSpeed * 0.85;
+  const piloted = v.driver === 'player' && !v.wrecked;
+
+  let pitch = v.pitch ?? 0;
+  let roll = v.roll ?? 0;
+  let throttle = v.planeThrottle ?? 0;
+  const cos0 = Math.cos(v.angle);
+  const sin0 = Math.sin(v.angle);
+  const horizFwd = v.vx * cos0 + v.vy * sin0;
+  let airspeed = v.airborne ? Math.max(0, horizFwd) / Math.max(0.5, Math.cos(pitch)) : horizFwd;
+
+  // Throttle lever: stick forward/back moves it; it holds when the stick is centred.
+  if (piloted) {
+    if (ctrl.throttle > 0.15) throttle = Math.min(1, throttle + ctrl.throttle * 0.75 * dt);
+    else if (ctrl.throttle < -0.15) throttle = Math.max(0, throttle + ctrl.throttle * 0.9 * dt);
+  } else {
+    throttle = Math.max(0, throttle - 1.5 * dt);
+  }
+  v.planeThrottle = throttle;
+
+  const steer = piloted ? clamp(ctrl.steer, -1, 1) : 0;
+  const pitchIn = piloted ? clamp(ctrl.pitch ?? 0, -1, 1) : 0;
+  const ratio = Math.max(0, airspeed) / spec.maxSpeed;
+  const thrust = spec.acceleration * throttle - spec.acceleration * ratio * ratio;
+
+  let impactSpeed = 0;
+  let wreckedNow = false;
+  let sunkNow = false;
+
+  if (!v.airborne) {
+    // ---- Ground roll / taxi ----
+    const groundZ = city.getBridgeDeckElevation(v.x, v.y);
+    const water = city.getWaterInfoAt(v.x, v.y);
+    if (!v.sinking && water.inWater && water.depth >= 0.95) {
+      v.sinking = true;
+      sunkNow = true;
+      v.vx *= 0.4;
+      v.vy *= 0.4;
+      events.push({ type: 'water_splash', x: v.x, y: v.y, intensity: 1.4 });
+      events.push({ type: 'car_sunk', x: v.x, y: v.y });
+    }
+    if (v.sinking) {
+      const drag = Math.exp(-3.8 * dt);
+      v.vx *= drag;
+      v.vy *= drag;
+      v.speed = Math.hypot(v.vx, v.vy);
+      if (v.z > -20) v.z = Math.max(-20, v.z - 8.5 * dt);
+      else v.wrecked = true;
+      v.x += v.vx * dt;
+      v.y += v.vy * dt;
+      return { impactSpeed: 0, wreckedNow: false, sunkNow };
+    }
+
+    if (v.wrecked) {
+      airspeed *= Math.exp(-4 * dt);
+    } else {
+      airspeed += thrust * dt;
+      airspeed *= Math.exp(-0.35 * dt); // rolling resistance
+      if (piloted && ctrl.throttle < -0.15 && throttle <= 0.001) {
+        airspeed = Math.max(0, airspeed - spec.brakeForce * dt);
+      }
+      if (ctrl.handbrake && piloted && pitchIn <= 0) airspeed = Math.max(0, airspeed - spec.brakeForce * dt);
+      if (throttle < 0.02 && airspeed < 6) airspeed = 0;
+    }
+    airspeed = clamp(airspeed, 0, spec.maxSpeed);
+
+    // Nose-wheel steering: sharp at taxi speed, gentle near takeoff speed.
+    const steerAuth = clamp(airspeed / 40, 0, 1) * clamp(1.25 - airspeed / (takeoffSpeed * 1.6), 0.3, 1);
+    v.angle += steer * 1.5 * steerAuth * dt;
+    v.steerAngle = steer * 0.5;
+
+    roll += (0 - roll) * Math.min(1, 6 * dt);
+    if (pitchIn > 0.1 && airspeed >= takeoffSpeed && !v.wrecked) {
+      // Rotate and lift off
+      v.airborne = true;
+      pitch = 0.08;
+      events.push({ type: 'toast', text: '🛫 WHEELS UP! HOLD CLIMB TO GAIN ALTITUDE', tone: 'neon' });
+    } else {
+      pitch += (0 - pitch) * Math.min(1, 6 * dt);
+    }
+
+    const c = Math.cos(v.angle);
+    const sn = Math.sin(v.angle);
+    v.vx = c * airspeed;
+    v.vy = sn * airspeed;
+    v.speed = Math.abs(airspeed);
+    v.x += v.vx * dt;
+    v.y += v.vy * dt;
+
+    if (!v.airborne) {
+      const res = resolveVehicleBuildingCollision(v, city, events);
+      impactSpeed = res.impactSpeed;
+      wreckedNow = res.wreckedNow;
+      v.z = groundZ;
+    } else {
+      v.z = groundZ + 1;
+    }
+    v.pitch = pitch;
+    v.roll = roll;
+    v.drifting = false;
+    return { impactSpeed, wreckedNow, sunkNow };
+  }
+
+  // ---- In the air ----
+  const stalled = airspeed < stallSpeed;
+  if (v.wrecked || !piloted) {
+    roll += ((v.wrecked ? 0.9 : 0) - roll) * Math.min(1, 1.2 * dt);
+    pitch += ((v.wrecked ? -0.75 : -0.3) - pitch) * Math.min(1, 1.1 * dt);
+  } else {
+    const rollTarget = steer * PLANE_MAX_ROLL;
+    roll += (rollTarget - roll) * Math.min(1, 3.2 * dt);
+    let pitchTarget = pitchIn * PLANE_MAX_PITCH;
+    if (stalled) {
+      pitchTarget = Math.min(pitchTarget, -0.32);
+      if (Math.random() < dt * 0.3) {
+        events.push({ type: 'toast', text: '⚠ STALL — PUSH THE STICK FORWARD FOR MORE THROTTLE', tone: 'alert' });
+      }
+    }
+    if (v.z > PLANE_CEILING_Z - 60) pitchTarget = Math.min(pitchTarget, 0);
+    // Landing assist: close to the ground the nose flattens out so a held DIVE becomes a gentle flare.
+    const heightAboveGround = v.z - city.getBridgeDeckElevation(v.x, v.y);
+    const sinkNow = Math.max(0, -airspeed * Math.sin(pitch));
+    if (heightAboveGround < 95 + sinkNow * 0.9) pitchTarget = Math.max(pitchTarget, -0.14);
+    pitch += (pitchTarget - pitch) * Math.min(1, (stalled ? 1.2 : 2.4) * dt);
+  }
+
+  airspeed += (v.wrecked ? 0 : thrust) * dt;
+  airspeed -= PLANE_GRAVITY * Math.sin(pitch) * dt;
+  airspeed = clamp(airspeed, 40, spec.maxSpeed * 1.15);
+
+  // Banked turn
+  v.angle += Math.sin(roll) * spec.turnRate * dt;
+  v.steerAngle = steer * 0.35;
+
+  // Gently turn back toward the middle of the map near its edges.
+  const margin = 420;
+  const minX = 300;
+  const maxX = city.width - 160;
+  const minY = 300;
+  const maxY = city.height - 320;
+  if (v.x < minX + margin || v.x > maxX - margin || v.y < minY + margin || v.y > maxY - margin) {
+    const home = Math.atan2(city.height / 2 - v.y, city.width / 2 - v.x);
+    v.angle = lerpAngle(v.angle, home, Math.min(1, 0.9 * dt));
+  }
+
+  const c = Math.cos(v.angle);
+  const sn = Math.sin(v.angle);
+  const horiz = airspeed * Math.cos(pitch);
+  v.vx = c * horiz;
+  v.vy = sn * horiz;
+  v.speed = airspeed;
+  v.x = clamp(v.x + v.vx * dt, minX, maxX);
+  v.y = clamp(v.y + v.vy * dt, minY, maxY);
+  const vz = airspeed * Math.sin(pitch);
+  v.z = Math.min(PLANE_CEILING_Z, v.z + vz * dt);
+  v.pitch = pitch;
+  v.roll = roll;
+  v.drifting = false;
+
+  // Flying into a building
+  const roof = city.getRoofHeightAt(v.x, v.y, 8);
+  if (roof > 0 && v.z < roof && !v.wrecked) {
+    events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: true });
+    impactSpeed = airspeed;
+    wreckedNow = applyVehicleDamage(v, v.maxHealth + 10, events);
+    v.vx *= 0.1;
+    v.vy *= 0.1;
+    v.speed = Math.hypot(v.vx, v.vy);
+  }
+
+  // Touchdown
+  const groundZ = Math.max(city.getBridgeDeckElevation(v.x, v.y), roof > 0 && v.wrecked ? roof : 0);
+  if (v.z <= groundZ) {
+    const sink = Math.max(0, -vz);
+    v.z = groundZ;
+    v.airborne = false;
+    v.pitch = 0;
+    v.roll = 0;
+    if (!v.wrecked) {
+      const level = pitch > -0.24 && Math.abs(roll) < 0.55;
+      if (sink <= PLANE_SAFE_SINK && level) {
+        events.push({ type: 'toast', text: '🛬 NICE LANDING!', tone: 'neon' });
+      } else if (sink <= PLANE_SAFE_SINK * 2 && level) {
+        impactSpeed = sink;
+        wreckedNow = applyVehicleDamage(v, (sink - PLANE_SAFE_SINK) * 0.9 + 15, events);
+        events.push({ type: 'crash', x: v.x, y: v.y, intensity: 0.8, carColor: v.color, isBuilding: false });
+        events.push({ type: 'toast', text: 'HARD LANDING! COME IN SLOWER AND LEVEL', tone: 'alert' });
+      } else {
+        impactSpeed = sink + airspeed;
+        events.push({ type: 'crash', x: v.x, y: v.y, intensity: 1.5, carColor: v.color, isBuilding: false });
+        wreckedNow = applyVehicleDamage(v, v.maxHealth + 10, events);
+      }
+    }
+    if (v.wrecked) {
+      v.vx *= 0.25;
+      v.vy *= 0.25;
+      v.speed = Math.hypot(v.vx, v.vy);
+    }
+  }
+
+  return { impactSpeed, wreckedNow, sunkNow: false };
+}
+
 /** Advances one vehicle's physics, building crashes, and water/fountain sinking. */
 export function stepVehiclePhysics(
   v: VehicleEntity,
@@ -220,6 +453,9 @@ export function stepVehiclePhysics(
 ): { impactSpeed: number; wreckedNow: boolean; sunkNow: boolean } {
   if (isBoatVehicle(v.kind)) {
     return stepBoatPhysics(v, ctrl, city, dt, events);
+  }
+  if (isPlaneVehicle(v.kind)) {
+    return stepPlanePhysics(v, ctrl, city, dt, events);
   }
   const spec = VEHICLE_SPECS[v.kind];
   const speedBonus = ctrl.speedBonusMult ?? 1;
@@ -428,6 +664,18 @@ export function stepVehiclePhysics(
   v.x += v.vx * dt;
   v.y += v.vy * dt;
 
+  const { impactSpeed, wreckedNow } = resolveVehicleBuildingCollision(v, city, events);
+
+  v.z = city.getBridgeDeckElevation(v.x, v.y);
+  return { impactSpeed, wreckedNow, sunkNow };
+}
+
+/** Pushes a ground vehicle out of buildings and applies crash bounce + damage. */
+function resolveVehicleBuildingCollision(
+  v: VehicleEntity,
+  city: CityMap,
+  events: WorldEvent[],
+): { impactSpeed: number; wreckedNow: boolean } {
   const cap = getVehicleCapsule(v);
   let dxTotal = 0;
   let dyTotal = 0;
@@ -499,8 +747,7 @@ export function stepVehiclePhysics(
     }
   }
 
-  v.z = city.getBridgeDeckElevation(v.x, v.y);
-  return { impactSpeed, wreckedNow, sunkNow };
+  return { impactSpeed, wreckedNow };
 }
 
 /** Resolves pairwise car-vs-car crashes using oriented capsules (prevents false opposite-lane corner clipping). */
@@ -509,7 +756,9 @@ export function resolveVehicleCollisions(
   events: WorldEvent[],
 ): Array<{ a: VehicleEntity; b: VehicleEntity; impact: number }> {
   const impacts: Array<{ a: VehicleEntity; b: VehicleEntity; impact: number }> = [];
-  const capsules = vehicles.map((v) => (v.sinking ? null : getVehicleCapsule(v)));
+  const capsules = vehicles.map((v) =>
+    v.sinking || (v.airborne && v.z > PLANE_CLEARANCE_Z) ? null : getVehicleCapsule(v),
+  );
 
   for (let i = 0; i < vehicles.length; i++) {
     const a = vehicles[i];
@@ -829,7 +1078,7 @@ export function stepDynamicProps(
     // 1. Vehicle impacts launch props into the air
     if (prop.z < 26 && prop.vz < 40) {
       for (const v of vehicles) {
-        if (v.sinking || v.wrecked || v.speed <= 16) continue;
+        if (v.sinking || v.wrecked || v.speed <= 16 || v.z > PLANE_CLEARANCE_Z) continue;
         const hitR = getVehicleCollisionRadius(v) + pr;
         const dx = prop.x - v.x;
         const dy = prop.y - v.y;

@@ -19,7 +19,7 @@ import type {
   VehicleKind,
   WorldEvent,
 } from '../shared/types';
-import { isBoatVehicle, VEHICLE_SPECS } from './Catalog';
+import { EAA_PLANE_SLOTS, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from './Catalog';
 import type { CityMap } from './CityMap';
 import {
   LAMBEAU_CORNHOLE_COURTS,
@@ -31,6 +31,11 @@ import { getVehicleCollisionRadius, stepVehiclePhysics } from './Physics';
 
 function isResidentialDistrict(d: DistrictId): boolean {
   return d === 'palm_heights' || d === 'west_suburbs' || d === 'east_lakefront' || d === 'south_park';
+}
+
+/** True when an empty airplane is sitting at (or near) one of its EAA apron tie-down spots. */
+function isNearEaaPlaneSlot(v: VehicleEntity): boolean {
+  return EAA_PLANE_SLOTS.some((s) => distSq(v.x, v.y, s.x, s.y) < 260 * 260);
 }
 
 const TRAFFIC_KINDS: VehicleKind[] = [
@@ -432,6 +437,7 @@ export class TrafficSystem {
     this.stepOshkoshCybertruck(city, vehicles, focusX, focusY);
     this.stepOshkoshSouthCorridorTraffic(city, vehicles, focusX, focusY, false, true);
     this.stepOshkoshMarinaBoats(city, vehicles);
+    this.stepEaaPlanes(city, vehicles);
     this.stepOshkoshFishermen(city, npcs, timeOfDay, false);
     this.stepDockWorkers(city, npcs, focusX, focusY, timeOfDay);
   }
@@ -554,7 +560,7 @@ export class TrafficSystem {
     for (const v of vehicles) {
       if (v.driver === 'traffic') {
         this.stepTrafficVehicle(v, city, vehicles, focusX, focusY, dt, events, simTime);
-      } else if (v.driver === 'none' && !isBoatVehicle(v.kind) && !v.sinking) {
+      } else if (v.driver === 'none' && !isBoatVehicle(v.kind) && !v.sinking && !v.airborne) {
         v.z = city.getBridgeDeckElevation(v.x, v.y);
       }
     }
@@ -650,6 +656,7 @@ export class TrafficSystem {
       } else if (
         v.driver === 'none' &&
         !isBoatVehicle(v.kind) &&
+        !(isPlaneVehicle(v.kind) && isNearEaaPlaneSlot(v)) &&
         d > (v.parkingSpotId?.startsWith('lam_stall_') ? 5000 : 2800)
       ) {
         vehicles.splice(i, 1);
@@ -762,6 +769,7 @@ export class TrafficSystem {
       this.stepDaytimeGolfCart(city, vehicles, focusX, focusY, timeOfDay, false);
       this.stepOshkoshCybertruck(city, vehicles, focusX, focusY);
       this.stepOshkoshMarinaBoats(city, vehicles);
+      this.stepEaaPlanes(city, vehicles);
       this.stepOshkoshFishermen(city, npcs, timeOfDay, isRaining);
       this.stepDockWorkers(city, npcs, focusX, focusY, timeOfDay);
     }
@@ -1616,7 +1624,7 @@ export class TrafficSystem {
       const fx = Math.cos(cand.angle);
       const fy = Math.sin(cand.angle);
       for (const other of vehicles) {
-        if (other.id === cand.id || other.sinking || isBoatVehicle(other.kind)) continue;
+        if (other.id === cand.id || other.sinking || isBoatVehicle(other.kind) || other.airborne) continue;
         const dx = other.x - cand.x;
         const dy = other.y - cand.y;
         const fwd = dx * fx + dy * fy;
@@ -1825,7 +1833,7 @@ export class TrafficSystem {
         const myWait = v.stopSignTimer ?? 0;
 
         for (const other of vehicles) {
-          if (other.id === v.id || other.sinking) continue;
+          if (other.id === v.id || other.sinking || other.airborne) continue;
           const od = dist(other.x, other.y, targetNode.x, targetNode.y);
           if (od < stopInner + 8) {
             boxOccupied = true;
@@ -1901,7 +1909,7 @@ export class TrafficSystem {
     let closestAheadDist = 999;
 
     for (const other of vehicles) {
-      if (other.id === v.id || other.sinking) continue;
+      if (other.id === v.id || other.sinking || other.airborne) continue;
       const dx = other.x - v.x;
       const dy = other.y - v.y;
       const fwd = dx * fx + dy * fy;
@@ -2294,6 +2302,27 @@ export class TrafficSystem {
         hasUmbrella: false,
       });
       needed -= 1;
+    }
+  }
+
+  /** Keeps a flyable airplane tied down at each empty EAA museum apron spot in Oshkosh. */
+  private stepEaaPlanes(city: CityMap, vehicles: VehicleEntity[]): void {
+    if (city.cityId !== 'oshkosh') return;
+    for (const s of EAA_PLANE_SLOTS) {
+      const slotTaken = vehicles.some(
+        (v) => !v.wrecked && !v.sinking && distSq(v.x, v.y, s.x, s.y) < 150 * 150,
+      );
+      if (slotTaken) continue;
+      const spec = VEHICLE_SPECS[s.kind];
+      const plane = this.createVehicle(s.kind, s.x, s.y, s.angle, 'none', spec.palette[0], spec.neonColor);
+      if (!vehicles.some((v) => v.id === s.id)) plane.id = s.id;
+      plane.isParkedAmbient = false;
+      plane.nitro = 0;
+      plane.airborne = false;
+      plane.pitch = 0;
+      plane.roll = 0;
+      plane.planeThrottle = 0;
+      vehicles.push(plane);
     }
   }
 

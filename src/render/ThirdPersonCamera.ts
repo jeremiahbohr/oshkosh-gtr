@@ -9,7 +9,7 @@
  */
 
 import * as THREE from 'three';
-import { getInteriorBounds, isBoatVehicle } from '../engine/Catalog';
+import { getInteriorBounds, isBoatVehicle, isPlaneVehicle } from '../engine/Catalog';
 import type { CityMap } from '../engine/CityMap';
 import { clamp, lerp, lerpAngle } from '../shared/math';
 import type { InteriorKind, Vec2, VehicleKind } from '../shared/types';
@@ -92,6 +92,8 @@ export class ThirdPersonCamera {
     const interiorBounds = getInteriorBounds(interior);
     const isIndoors = interiorBounds !== null;
     const isGarage = interior === 'parking_garage';
+    const isPlane = inVehicle && vehicleKind !== null && isPlaneVehicle(vehicleKind);
+    const planeHigh = isPlane && targetZ > 40;
     this.manualOrbitCooldown = Math.max(0, this.manualOrbitCooldown - dt);
 
     // 1. FIRST-PERSON / HOOD CAM MODE ([V])
@@ -113,8 +115,9 @@ export class ThirdPersonCamera {
           vehicleKind === 'golf_cart' ||
           vehicleKind === 'cyber_truck';
         const isLow = vehicleKind === 'neon_coupe' || vehicleKind === 'exotic_hyper';
-        const hoodForward = isBike ? 3.5 : isVan ? 14 : isTall ? 8 : 7.5;
-        const hoodY = targetZ + (isBike ? 17.8 : isVan ? 21.8 : isTall ? 18.8 : isLow ? 14.6 : 16.2);
+        const hoodForward = isPlane ? 16 : isBike ? 3.5 : isVan ? 14 : isTall ? 8 : 7.5;
+        const hoodY =
+          targetZ + (isPlane ? 36 : isBike ? 17.8 : isVan ? 21.8 : isTall ? 18.8 : isLow ? 14.6 : 16.2);
 
         const lookFwdX = Math.cos(this.yaw);
         const lookFwdZ = Math.sin(this.yaw);
@@ -176,7 +179,8 @@ export class ThirdPersonCamera {
     if (inVehicle && this.manualOrbitCooldown <= 0 && speed > 18) {
       const followRate = clamp(2.8 + (speed / 280) * 3.2, 2.8, 6.2);
       this.yaw = lerpAngle(this.yaw, targetAngle, 1 - Math.exp(-followRate * dt));
-      this.pitch = lerp(this.pitch, isClose ? 0.17 : 0.23, 1 - Math.exp(-3.5 * dt));
+      const followPitch = isPlane ? (isClose ? 0.14 : 0.19) : isClose ? 0.17 : 0.23;
+      this.pitch = lerp(this.pitch, followPitch, 1 - Math.exp(-3.5 * dt));
     }
 
     const fwdX = Math.cos(this.yaw);
@@ -198,7 +202,9 @@ export class ThirdPersonCamera {
         ? isClose
           ? 38
           : 52
-        : inVehicle
+        : isPlane
+          ? (isClose ? 175 : 250) + clamp(speed * 0.08, 0, 60)
+          : inVehicle
           ? (isClose ? 74 : 112) + clamp(speed * (isClose ? 0.08 : 0.11), 0, 42)
           : isAiming
             ? 44
@@ -213,7 +219,8 @@ export class ThirdPersonCamera {
     const effectiveDist = underBoat ? lerp(baseDist, Math.min(baseDist, 76), underBoat.blend) : baseDist;
 
     const shoulderOffset = inVehicle ? 0 : isIndoors ? 5 : isAiming ? 12 : isClose ? 8.5 : 7;
-    const pivotHeight = targetZ + (inVehicle ? (isClose ? 15.5 : 18) : isIndoors ? 17 : 20);
+    const pivotHeight =
+      targetZ + (isPlane ? 34 : inVehicle ? (isClose ? 15.5 : 18) : isIndoors ? 17 : 20);
 
     const horizDist = Math.cos(this.pitch) * effectiveDist;
     const vertHeight =
@@ -233,7 +240,7 @@ export class ThirdPersonCamera {
       desiredX = clamp(desiredX, interiorBounds.minX + 10, interiorBounds.maxX - 10);
       desiredZ = clamp(desiredZ, interiorBounds.minY + 10, interiorBounds.maxY - 10);
       desiredY = clamp(desiredY, targetZ + 10, interiorBounds.ceilingY - 8);
-    } else {
+    } else if (!planeHigh) {
       // Camera-vs-building occlusion avoidance: step inward if a building blocks the camera lens
       const steps = 10;
       for (let s = 1; s <= steps; s++) {
@@ -262,10 +269,10 @@ export class ThirdPersonCamera {
     }
 
     // Look slightly ahead of Jon Jon / car so the neon skyline fills the upper half of the frame
-    const lookAhead = inVehicle ? 85 : isAiming ? 180 : 95;
+    const lookAhead = isPlane ? 150 : inVehicle ? 85 : isAiming ? 180 : 95;
     const desiredLookX = anchorX + fwdX * lookAhead;
     const desiredLookZ = anchorZ + fwdZ * lookAhead;
-    let desiredLookY = targetZ + (inVehicle ? 16 : 19 - (this.pitch - 0.22) * 32);
+    let desiredLookY = targetZ + (isPlane ? 30 : inVehicle ? 16 : 19 - (this.pitch - 0.22) * 32);
     if (under && under.blend > 0.001) {
       desiredLookY = lerp(desiredLookY, 13.5, under.blend);
     }

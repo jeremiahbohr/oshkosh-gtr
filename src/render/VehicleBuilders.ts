@@ -6,7 +6,13 @@
  */
 
 import * as THREE from 'three';
-import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, VEHICLE_SPECS } from '../engine/Catalog';
+import {
+  DEFAULT_PLAYER_AVATAR,
+  isBoatVehicle,
+  isPlaneVehicle,
+  PLANE_VARIANTS,
+  VEHICLE_SPECS,
+} from '../engine/Catalog';
 import type { PlayerAvatarConfig, VehicleEntity, VehicleKind } from '../shared/types';
 import type { AssetRegistry } from './AssetRegistry';
 import { ADULT_ARCHETYPES } from './HumanSculpt';
@@ -42,12 +48,21 @@ export interface VehicleVisual {
   wakeMesh?: THREE.Mesh;
   /** Rotating stern outboard propeller group (boats only). */
   boatPropeller?: THREE.Object3D;
+  /** Airplanes only: nose propeller (spins about X), airframe and its parked nose-up tilt. */
+  planePropeller?: THREE.Object3D;
+  planeAirframe?: THREE.Object3D;
+  planeGroundTilt?: number;
+  /** Airplanes only: shadow kept on the ground under the plane while flying. */
+  groundShadow?: THREE.Mesh;
   lastDriverMode?: VehicleEntity['driver'];
   civPaletteIndex?: number;
   wheelSpin: number;
   smokeAccum: number;
   wasWrecked: boolean;
 }
+
+/** Height (world units) of the airplane fuselage pivot above the wheels. */
+export const PLANE_PIVOT_Y = 17;
 
 // Cached profile geometries per vehicle class so spawning traffic costs ~0ms
 const vehicleBodyGeoCache = new Map<VehicleKind, THREE.ExtrudeGeometry>();
@@ -310,6 +325,9 @@ export function buildSculptedVehicle(
 ): VehicleVisual {
   if (isBoatVehicle(v.kind)) {
     return buildBoatVisual(v, textures);
+  }
+  if (isPlaneVehicle(v.kind)) {
+    return buildPlaneVisual(v);
   }
   const spec = VEHICLE_SPECS[v.kind];
   const group = new THREE.Group();
@@ -1853,6 +1871,333 @@ function buildBoatVisual(v: VehicleEntity, textures: CityTexturePack): VehicleVi
     boatPropeller,
     lastDriverMode: v.driver,
     civPaletteIndex,
+    wheelSpin: 0,
+    smokeAccum: 0,
+    wasWrecked: false,
+  };
+}
+
+/**
+ * Builds one EAA airplane airframe (moved here from the old static museum display so the same
+ * high-wing, taildragger, warbird, biplane, sport and racer models are now flyable vehicles).
+ * Nose points along +X; the returned root is 3x scaled with the wheels on y = 0.
+ */
+function buildEaaAirframe(s: {
+  variant: 'high_wing' | 'cub' | 'warbird' | 'biplane' | 'sport' | 'racer';
+  primaryHex: string;
+  accentHex: string;
+  metallic?: boolean;
+  blades: 2 | 3 | 4;
+}): {
+  planeRoot: THREE.Group;
+  airframe: THREE.Group;
+  propeller: THREE.Group;
+  bodyMat: THREE.MeshPhysicalMaterial;
+  groundTilt: number;
+} {
+  // Shared aircraft hardware materials
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.9 });
+  const strutMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.78, roughness: 0.26 });
+  const propMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.42, metalness: 0.35 });
+  const propTipMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+  const canopyMat = new THREE.MeshPhysicalMaterial({
+    color: '#0b192e',
+    roughness: 0.06,
+    metalness: 0.25,
+    clearcoat: 1.0,
+    envMapIntensity: 2.0,
+  });
+  const navRedMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+  const navGreenMat = new THREE.MeshBasicMaterial({ color: '#22c55e' });
+
+  const tireGeo = new THREE.CylinderGeometry(1.75, 1.75, 1.25, 12);
+  tireGeo.rotateX(Math.PI / 2);
+  const tailWheelGeo = new THREE.CylinderGeometry(0.9, 0.9, 0.7, 10);
+  tailWheelGeo.rotateX(Math.PI / 2);
+
+  const planeRoot = new THREE.Group();
+  planeRoot.scale.setScalar(3.0);
+
+  const airframe = new THREE.Group();
+  const isTaildragger = s.variant === 'cub' || s.variant === 'warbird' || s.variant === 'biplane';
+  airframe.position.y = isTaildragger ? 5.6 : 6.1;
+  airframe.rotation.z = isTaildragger ? 0.14 : 0;
+
+  const bodyMat = s.metallic
+    ? new THREE.MeshPhysicalMaterial({
+        color: s.primaryHex,
+        metalness: 0.88,
+        roughness: 0.2,
+        clearcoat: 0.85,
+        envMapIntensity: 1.9,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: s.primaryHex,
+        metalness: 0.14,
+        roughness: 0.24,
+        clearcoat: 0.92,
+        clearcoatRoughness: 0.1,
+      });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: s.accentHex,
+    roughness: 0.34,
+    metalness: s.metallic ? 0.45 : 0.15,
+  });
+
+  // Fuselage nose, main cabin body & tapered rear tailboom
+  const fwdBody = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.0, 14, 14), bodyMat);
+  fwdBody.rotation.z = -Math.PI / 2;
+  fwdBody.position.set(6, 0, 0);
+  fwdBody.scale.set(1.0, 1.0, 0.88);
+  fwdBody.castShadow = true;
+
+  const cowlBand = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.2, 4.6, 14), trimMat);
+  cowlBand.rotation.z = -Math.PI / 2;
+  cowlBand.position.set(14.5, -0.1, 0);
+  cowlBand.castShadow = true;
+
+  const rearBoom = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 1.45, 21, 14), bodyMat);
+  rearBoom.rotation.z = -Math.PI / 2;
+  rearBoom.position.set(-11, 0.25, 0);
+  rearBoom.scale.set(1.0, 1.0, 0.85);
+  rearBoom.castShadow = true;
+
+  const cheatLine = new THREE.Mesh(new THREE.BoxGeometry(28, 1.15, 7.25), trimMat);
+  cheatLine.position.set(-2, -0.2, 0);
+
+  // Tail empennage: horizontal stabilizer + vertical fin + accent rudder flash
+  const hStab = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.65, 19), bodyMat);
+  hStab.position.set(-18.5, 0.75, 0);
+  hStab.castShadow = true;
+
+  const vFin = new THREE.Mesh(new THREE.BoxGeometry(7.2, 8.2, 0.75), bodyMat);
+  vFin.position.set(-17.8, 4.6, 0);
+  vFin.rotation.z = 0.26;
+  vFin.castShadow = true;
+
+  const rudderAccent = new THREE.Mesh(new THREE.BoxGeometry(2.4, 7.2, 0.84), trimMat);
+  rudderAccent.position.set(-20.2, 4.6, 0);
+  rudderAccent.rotation.z = 0.22;
+
+  airframe.add(fwdBody, cowlBand, rearBoom, cheatLine, hStab, vFin, rudderAccent);
+
+  // Propeller spinner & blades mounted at nose (+X)
+  const spinner = new THREE.Mesh(new THREE.ConeGeometry(1.55, 3.4, 12), strutMat);
+  spinner.rotation.z = -Math.PI / 2;
+  spinner.position.set(18.2, -0.1, 0);
+  airframe.add(spinner);
+
+  const propeller = new THREE.Group();
+  propeller.position.set(17.1, -0.1, 0);
+  airframe.add(propeller);
+  for (let bi = 0; bi < s.blades; bi++) {
+    const ang = (bi * Math.PI * 2) / s.blades + 0.35;
+    const bladeWrap = new THREE.Group();
+    bladeWrap.rotation.x = ang;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.35, 9.2, 1.05), propMat);
+    blade.position.y = 4.2;
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.1, 1.08), propTipMat);
+    tip.position.y = 8.4;
+    bladeWrap.add(blade, tip);
+    propeller.add(bladeWrap);
+  }
+
+  // Wing & cockpit layout tailored by aircraft variant
+  if (s.variant === 'biplane') {
+    // Twin stacked upper & lower wings with wingtip stripes & dual N-struts
+    const topWing = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.8, 48), bodyMat);
+    topWing.position.set(4.5, 6.4, 0);
+    topWing.castShadow = true;
+    const botWing = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.8, 44), bodyMat);
+    botWing.position.set(3.2, -1.5, 0);
+    botWing.castShadow = true;
+    const topStripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.88, 48.2), trimMat);
+    topStripe.position.set(6.5, 6.4, 0);
+    airframe.add(topWing, botWing, topStripe);
+
+    for (const side of [-1, 1]) {
+      for (const ox of [2.5, 6.5]) {
+        const interStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 8.2, 6), strutMat);
+        interStrut.position.set(ox, 2.45, side * 16.5);
+        airframe.add(interStrut);
+      }
+      const cabane = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 4.6, 6), strutMat);
+      cabane.position.set(4.5, 4.2, side * 2.4);
+      airframe.add(cabane);
+    }
+    const windscreen = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 4.6), canopyMat);
+    windscreen.position.set(2.4, 3.6, 0);
+    windscreen.rotation.z = -0.45;
+    airframe.add(windscreen);
+  } else if (s.variant === 'high_wing' || s.variant === 'cub') {
+    const span = s.variant === 'cub' ? 50 : 54;
+    const mainWing = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.95, span), bodyMat);
+    mainWing.position.set(3.2, 4.2, 0);
+    mainWing.castShadow = true;
+    const wingAccent = new THREE.Mesh(new THREE.BoxGeometry(9.7, 1.0, 4.5), trimMat);
+    wingAccent.position.set(3.2, 4.2, -span * 0.44);
+    const wingAccentR = wingAccent.clone();
+    wingAccentR.position.z = span * 0.44;
+
+    const cabinGlass = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.6, 5.8), canopyMat);
+    cabinGlass.position.set(4.6, 2.1, 0);
+    airframe.add(mainWing, wingAccent, wingAccentR, cabinGlass);
+
+    // Diagonal wing lift struts
+    for (const side of [-1, 1]) {
+      const wingStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 13.5, 6), strutMat);
+      wingStrut.position.set(3.2, 1.2, side * 9.5);
+      wingStrut.rotation.x = side * 1.1;
+      airframe.add(wingStrut);
+    }
+  } else {
+    // Low-wing Warbird, Sport Cruiser, and Experimental Racer
+    const span = s.variant === 'warbird' ? 54 : s.variant === 'racer' ? 44 : 50;
+    for (const side of [-1, 1]) {
+      const halfWing = new THREE.Mesh(
+        new THREE.BoxGeometry(s.variant === 'warbird' ? 10.2 : 8.8, 0.9, span / 2),
+        bodyMat,
+      );
+      halfWing.position.set(3.2, -1.2, side * (span / 4 + 1.4));
+      halfWing.rotation.x = -side * 0.06;
+      halfWing.castShadow = true;
+      airframe.add(halfWing);
+
+      if (s.variant === 'sport') {
+        const winglet = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.2, 0.7), trimMat);
+        winglet.position.set(2.2, 0.9, side * (span / 2 + 1.2));
+        winglet.rotation.x = side * 0.28;
+        airframe.add(winglet);
+      }
+    }
+
+    const canopy = new THREE.Mesh(new THREE.CapsuleGeometry(2.7, 6.2, 6, 12), canopyMat);
+    canopy.rotation.z = Math.PI / 2;
+    canopy.scale.set(0.82, 1.0, 0.92);
+    canopy.position.set(1.8, 3.2, 0);
+    airframe.add(canopy);
+  }
+
+  // Wingtip red/green navigation beacons
+  const halfSpanPos = s.variant === 'biplane' ? 24 : s.variant === 'racer' ? 23 : 26.5;
+  const tipY = s.variant === 'biplane' ? 6.4 : s.variant === 'high_wing' || s.variant === 'cub' ? 4.2 : -0.4;
+  const redBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), navRedMat);
+  redBeacon.position.set(4.5, tipY, -halfSpanPos);
+  const greenBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6), navGreenMat);
+  greenBeacon.position.set(4.5, tipY, halfSpanPos);
+  airframe.add(redBeacon, greenBeacon);
+
+  planeRoot.add(airframe);
+
+  // Undercarriage: Landing gear struts & grounded rubber tires on pavement
+  const mainGearX = isTaildragger ? 7.5 : -0.5;
+  for (const side of [-1, 1]) {
+    const wheelZ = side * 6.8;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 6.8, 6), strutMat);
+    leg.position.set(mainGearX, 3.8, side * 4.5);
+    leg.rotation.x = -side * 0.52;
+    const wheel = new THREE.Mesh(tireGeo, tireMat);
+    wheel.position.set(mainGearX, 1.95, wheelZ);
+    wheel.castShadow = true;
+    planeRoot.add(leg, wheel);
+
+    if (s.variant === 'sport' || s.variant === 'racer') {
+      const wheelPant = new THREE.Mesh(new THREE.CapsuleGeometry(1.4, 3.2, 5, 8), trimMat);
+      wheelPant.rotation.z = Math.PI / 2;
+      wheelPant.position.set(mainGearX, 2.0, wheelZ);
+      planeRoot.add(wheelPant);
+    }
+  }
+
+  if (isTaildragger) {
+    const tailLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.4, 6), strutMat);
+    tailLeg.position.set(-18.5, 2.0, 0);
+    const tWheel = new THREE.Mesh(tailWheelGeo, tireMat);
+    tWheel.position.set(-18.5, 1.1, 0);
+    planeRoot.add(tailLeg, tWheel);
+  } else {
+    const noseLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 5.2, 6), strutMat);
+    noseLeg.position.set(11.8, 3.6, 0);
+    const nWheel = new THREE.Mesh(tireGeo, tireMat);
+    nWheel.scale.set(0.8, 0.8, 0.85);
+    nWheel.position.set(11.8, 1.65, 0);
+    planeRoot.add(noseLeg, nWheel);
+  }
+
+
+  return { planeRoot, airframe, propeller, bodyMat, groundTilt: airframe.rotation.z };
+}
+
+/** Builds a flyable EAA airplane vehicle visual (pitch/roll live on `bodyGroup`). */
+function buildPlaneVisual(v: VehicleEntity): VehicleVisual {
+  const look = PLANE_VARIANTS[v.kind] ?? { variant: 'high_wing' as const, blades: 2 as const };
+  const built = buildEaaAirframe({
+    variant: look.variant,
+    primaryHex: v.color,
+    accentHex: v.neonColor,
+    metallic: look.metallic,
+    blades: look.blades,
+  });
+
+  const group = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  // Pitch and roll pivot around the fuselage, not the tyres.
+  bodyGroup.position.y = PLANE_PIVOT_Y;
+  built.planeRoot.position.y = -PLANE_PIVOT_Y;
+  bodyGroup.add(built.planeRoot);
+  group.add(bodyGroup);
+
+  // Soft ground shadow; the renderer keeps it on the ground under the plane while flying.
+  const groundShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(120, 150),
+    new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false }),
+  );
+  groundShadow.rotation.x = -Math.PI / 2;
+  groundShadow.position.y = 0.5;
+  group.add(groundShadow);
+
+  const glowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshBasicMaterial({ color: v.neonColor, transparent: true, opacity: 0, depthWrite: false }),
+  );
+  glowPlane.visible = false;
+  group.add(glowPlane);
+
+  // Planes carry no visible headlight beam (a beam floating ahead of a flying plane looks wrong).
+  const headlightCone = new THREE.Mesh(
+    new THREE.ConeGeometry(1, 2, 4),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  );
+  headlightCone.visible = false;
+  bodyGroup.add(headlightCone);
+
+  const nitroMesh = new THREE.Mesh(new THREE.ConeGeometry(1, 2, 4), new THREE.MeshBasicMaterial());
+  nitroMesh.visible = false;
+  group.add(nitroMesh);
+
+  const empShield = new THREE.Mesh(
+    new THREE.SphereGeometry(70, 14, 10),
+    new THREE.MeshBasicMaterial({ color: '#c084fc', wireframe: true, transparent: true, opacity: 0.65 }),
+  );
+  empShield.position.y = 20;
+  empShield.visible = false;
+  group.add(empShield);
+
+  return {
+    group,
+    bodyGroup,
+    chassisMat: built.bodyMat,
+    glowPlane,
+    headlightCone,
+    wheels: [],
+    frontWheelPivots: [],
+    nitroMesh,
+    empShield,
+    planePropeller: built.propeller,
+    planeAirframe: built.airframe,
+    planeGroundTilt: built.groundTilt,
+    groundShadow,
+    lastDriverMode: v.driver,
     wheelSpin: 0,
     smokeAccum: 0,
     wasWrecked: false,

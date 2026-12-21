@@ -12,7 +12,7 @@
 
 import { GameAnalytics } from './analytics/Analytics';
 import { SynthAudio } from './audio/SynthAudio';
-import { CITY_META, DEFAULT_STARTING_CITY } from './engine/Catalog';
+import { CITY_META, DEFAULT_STARTING_CITY, isPlaneVehicle } from './engine/Catalog';
 import { WorldSimulation } from './engine/WorldSimulation';
 import { parseSaveFile, SaveClient, serializeSaveFile } from './persistence/SaveClient';
 import { AssetRegistry } from './render/AssetRegistry';
@@ -737,9 +737,18 @@ function collectAimTargets(): Array<{ x: number; y: number; radius: number; isNp
   return targets;
 }
 
+/** True while the player sits in one of the EAA airplanes. */
+function isPilotingPlane(): boolean {
+  const id = world.state.player.vehicleId;
+  if (!id) return false;
+  const v = world.state.vehicles.find((veh) => veh.id === id);
+  return Boolean(v && isPlaneVehicle(v.kind));
+}
+
 function buildInputSnapshot(): InputState {
   const p = world.state.player;
   const inVehicle = Boolean(p.vehicleId);
+  const inPlane = isPilotingPlane();
   const w = window.innerWidth;
   const h = window.innerHeight;
   const aiming = isAimHeld();
@@ -818,11 +827,18 @@ function buildInputSnapshot(): InputState {
     moveY = fwdY * rawForward + rightY * rawRight;
   }
 
+  // Airplanes: Space / W / CLIMB pull the nose up, Shift / S / DIVE push it down.
+  const climbHeld = keys.has('Space') || keys.has('KeyW') || touch.handbrake || gamepad.handbrake;
+  const diveHeld =
+    keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyS') || touch.boost || gamepad.boost;
+  const pitchInput = inPlane ? (climbHeld ? 1 : 0) - (diveHeld ? 1 : 0) : 0;
+
   const input: InputState = {
     moveX,
     moveY,
-    handbrake: keys.has('Space') || touch.handbrake || gamepad.handbrake,
-    boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || gamepad.boost,
+    pitchInput,
+    handbrake: !inPlane && (keys.has('Space') || touch.handbrake || gamepad.handbrake),
+    boost: !inPlane && (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.boost || gamepad.boost),
     fire: mouseLeftDown || keys.has('KeyJ') || touch.fire || gamepad.fire,
     isAiming: aiming,
     interactPressed: pendingInteract,
@@ -844,7 +860,7 @@ function frame(now: number): void {
   const frameDt = Math.min((now - lastFrameTime) / 1000, 0.1);
   lastFrameTime = now;
 
-  touch.setInVehicle(Boolean(world.state.player.vehicleId));
+  touch.setInVehicle(Boolean(world.state.player.vehicleId), isPilotingPlane());
   touch.setVisible(
     !isCityLoading && !welcome.isOpen() && !hud.isModalOpen() && !world.state.paused,
   );
@@ -890,8 +906,10 @@ function frame(now: number): void {
         keys.has('KeyS');
       if (keys.has('KeyA') || keys.has('KeyQ')) camera.addLookDelta(-yawSpeed, 0);
       if (keys.has('KeyD') || keys.has('KeyC')) camera.addLookDelta(yawSpeed, 0);
-      if (keys.has('KeyW')) camera.addLookDelta(0, -pitchSpeed);
-      if (keys.has('KeyS')) camera.addLookDelta(0, pitchSpeed);
+      // In an airplane W / S fly the plane instead of tilting the camera.
+      const flying = isPilotingPlane();
+      if (keys.has('KeyW') && !flying) camera.addLookDelta(0, -pitchSpeed);
+      if (keys.has('KeyS') && !flying) camera.addLookDelta(0, pitchSpeed);
       if (
         rotatedByKeys ||
         keys.has('ArrowLeft') ||

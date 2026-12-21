@@ -15,7 +15,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, VEHICLE_SPECS } from '../engine/Catalog';
+import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
 import type { CityMap } from '../engine/CityMap';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE } from '../engine/LambeauBlueprint';
 import { clamp, lerp } from '../shared/math';
@@ -2995,7 +2995,29 @@ export class ThreeRenderer {
       );
       vis.group.rotation.y = -v.angle;
 
-      if (isBoat) {
+      if (isPlaneVehicle(v.kind)) {
+        // Airplane attitude: nose up/down with the flight path, wings bank into turns.
+        vis.bodyGroup.rotation.z = v.pitch ?? 0;
+        vis.bodyGroup.rotation.x = v.roll ?? 0;
+        if (vis.planeAirframe) {
+          const tilt = v.airborne ? 0 : (vis.planeGroundTilt ?? 0);
+          vis.planeAirframe.rotation.z += (tilt - vis.planeAirframe.rotation.z) * Math.min(1, 4 * dt);
+        }
+        if (vis.planePropeller) {
+          const throttle = v.planeThrottle ?? 0;
+          const spinning = v.driver !== 'none' && !v.wrecked;
+          vis.planePropeller.rotation.x += (spinning ? 14 + throttle * 46 : 0) * dt;
+        }
+        if (vis.groundShadow) {
+          const showShadow = Boolean(v.airborne) && v.z > 6 && v.z < 900;
+          vis.groundShadow.visible = showShadow;
+          if (showShadow) {
+            vis.groundShadow.position.y = -v.z + 0.6;
+            const sc = clamp(1 - v.z / 1400, 0.35, 1);
+            vis.groundShadow.scale.set(sc, sc, 1);
+          }
+        }
+      } else if (isBoat) {
         vis.bodyGroup.rotation.z = clamp(v.speed / 580, 0, 0.14);
         vis.bodyGroup.rotation.x = clamp(-v.steerAngle * (v.speed / 260) * 0.22, -0.22, 0.22);
         if (vis.boatPropeller) {
@@ -3102,9 +3124,9 @@ export class ThreeRenderer {
           const hoodDist = VEHICLE_SPECS[v.kind].length * 0.3;
           const hx = v.x + Math.cos(v.angle) * hoodDist;
           const hz = v.y + Math.sin(v.angle) * hoodDist;
-          this.spawnRisingSmoke(hx, 15, hz, v.wrecked || Boolean(v.onFire) || healthRatio < 0.28);
+          this.spawnRisingSmoke(hx, v.z + 15, hz, v.wrecked || Boolean(v.onFire) || healthRatio < 0.28);
           if (v.onFire) {
-            this.spawnDebrisBurst(hx, 14, hz, ['#ff6b00', '#facc15', '#ef4444'], 3, 2.8, 55, 0, 0, 0.35);
+            this.spawnDebrisBurst(hx, v.z + 14, hz, ['#ff6b00', '#facc15', '#ef4444'], 3, 2.8, 55, 0, 0, 0.35);
           }
         }
       }
@@ -3114,7 +3136,14 @@ export class ThreeRenderer {
       }
 
       // Tier 4 persistent dark rubber tire skid marks when drifting/sliding hard on asphalt!
-      if (!v.sinking && !isGarageVeh && v.kind !== 'street_bike' && !isBoat && v.speed > 95) {
+      if (
+        !v.sinking &&
+        !isGarageVeh &&
+        v.kind !== 'street_bike' &&
+        !isBoat &&
+        !isPlaneVehicle(v.kind) &&
+        v.speed > 95
+      ) {
         const fx = Math.cos(v.angle);
         const fz = Math.sin(v.angle);
         const lateralSlip = Math.abs(-fz * v.vx + fx * v.vy);

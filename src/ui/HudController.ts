@@ -20,6 +20,7 @@ import {
   getStreetRepTier,
   HOME_SAFE_PRICES,
   isBoatVehicle,
+  isPlaneVehicle,
   PROMINENT_MIN_DAILY_INCOME,
   PROMINENT_MIN_PROPERTIES,
   PROPERTY_ORDER,
@@ -195,6 +196,8 @@ export class HudController {
   private missionCardEl!: HTMLElement;
   private toastStackEl!: HTMLElement;
   private speedoCardEl!: HTMLElement;
+  private controlsPlaneEl: HTMLElement | null = null;
+  private controlsMainEl: HTMLElement | null = null;
   private interactPromptEl!: HTMLElement;
   private crosshairEl!: HTMLElement;
   private modalHostEl!: HTMLElement;
@@ -785,7 +788,9 @@ export class HudController {
           ? `[E] Hijack ${VEHICLE_SPECS[nearCar.kind].name} (Pull Driver Out)`
           : isBoatVehicle(nearCar.kind)
             ? `[E] Board ${VEHICLE_SPECS[nearCar.kind].name}`
-            : `[E] Drive ${VEHICLE_SPECS[nearCar.kind].name}`;
+            : isPlaneVehicle(nearCar.kind)
+              ? `[E] Fly ${VEHICLE_SPECS[nearCar.kind].name}`
+              : `[E] Drive ${VEHICLE_SPECS[nearCar.kind].name}`;
       }
     } else if (!player.vehicleId && state.nearbyRobbableNpcId) {
       promptText = '[E] Rob Pedestrian';
@@ -801,7 +806,43 @@ export class HudController {
       this.interactPromptEl.style.display = 'none';
     }
 
-    if (car) {
+    const inPlane = Boolean(car && isPlaneVehicle(car.kind));
+    if (this.controlsPlaneEl && this.controlsMainEl && this.controlsPlaneEl.dataset.on !== String(inPlane)) {
+      this.controlsPlaneEl.dataset.on = String(inPlane);
+      this.controlsPlaneEl.style.display = inPlane ? '' : 'none';
+      this.controlsMainEl.style.display = inPlane ? 'none' : '';
+    }
+    if (car && isPlaneVehicle(car.kind)) {
+      const spec = VEHICLE_SPECS[car.kind];
+      const mph = Math.round(car.speed * 0.24);
+      const altFt = car.airborne ? Math.max(0, Math.round((car.z * 0.35) / 5) * 5) : 0;
+      const throttlePct = Math.round((car.planeThrottle ?? 0) * 100);
+      const takeoffMph = Math.round((spec.takeoffSpeed ?? 0) * 0.24);
+      const stallMph = Math.round((spec.stallSpeed ?? 0) * 0.24);
+      const status = car.airborne
+        ? car.speed < (spec.stallSpeed ?? 0) * 1.08
+          ? `<span style="color:#f87171">⚠ STALL UNDER ${stallMph}</span>`
+          : `ALT ${altFt} FT`
+        : car.speed >= (spec.takeoffSpeed ?? 0)
+          ? `<span style="color:#4ade80">HOLD CLIMB!</span>`
+          : `TAKEOFF ${takeoffMph} MPH`;
+      this.speedoCardEl.style.display = 'block';
+      this.speedoCardEl.innerHTML = `
+        <div class="speedo-top">
+          <span class="speedo-mph">${mph} <small style="font-size:11px;color:#94a3b8">MPH</small></span>
+          <span class="speedo-car">${spec.name}</span>
+        </div>
+        <div class="plane-status">${status}</div>
+        <div class="bar-row" style="margin-top:6px">
+          <span>THROTTLE</span>
+          <div class="bar-track"><div class="bar-fill bar-throttle" style="width:${throttlePct}%"></div></div>
+        </div>
+        <div class="bar-row" style="margin-top:4px">
+          <span>HULL</span>
+          <div class="bar-track"><div class="bar-fill bar-health" style="width:${(car.health / car.maxHealth) * 100}%"></div></div>
+        </div>
+      `;
+    } else if (car) {
       const mph = Math.round(car.speed * 0.24);
       this.speedoCardEl.style.display = 'block';
       this.speedoCardEl.innerHTML = `
@@ -883,7 +924,17 @@ export class HudController {
 
       <div class="hud-bottom-right">
         <div class="hud-card speedo-card" id="hud-speedo" style="display:none"></div>
-        <div class="hud-card controls-bar">
+        <div class="hud-card controls-bar controls-bar-plane" id="hud-controls-plane" style="display:none">
+          <span><kbd>↑↓</kbd> Throttle</span>
+          <span><kbd>←→</kbd> Bank/Turn</span>
+          <span><kbd>SPACE/W</kbd> Climb</span>
+          <span><kbd>SHIFT/S</kbd> Dive</span>
+          <span><kbd>E</kbd> Get Out (landed)</span>
+          <span><kbd>V</kbd> Camera</span>
+          <span><kbd>M</kbd> City Map</span>
+          <span><kbd>H</kbd> Guide</span>
+        </div>
+        <div class="hud-card controls-bar" id="hud-controls-main">
           <span><kbd>↑↓←→</kbd> Move/Drive</span>
           <span><kbd>WASD</kbd> 360° Look</span>
           <span><kbd>E</kbd> Car/Interact</span>
@@ -954,6 +1005,8 @@ export class HudController {
     this.bannerHostEl = this.root.querySelector('#hud-banner-host')!;
     this.toastStackEl = this.root.querySelector('#hud-toasts')!;
     this.speedoCardEl = this.root.querySelector('#hud-speedo')!;
+    this.controlsPlaneEl = this.root.querySelector('#hud-controls-plane');
+    this.controlsMainEl = this.root.querySelector('#hud-controls-main');
     this.interactPromptEl = this.root.querySelector('#hud-interact')!;
     this.crosshairEl = this.root.querySelector('#hud-crosshair')!;
     this.bustedOverlayEl = this.root.querySelector('#hud-busted-overlay')!;
@@ -1377,6 +1430,16 @@ export class HudController {
             <div class="guide-row"><span>Phone Contacts &amp; Campaign Jobs</span><kbd>P</kbd></div>
             <div class="guide-row"><span>Full City Map &amp; Click GPS</span><kbd>M</kbd></div>
             <div class="guide-row"><span>Pause & Save Game</span><kbd>ESC</kbd></div>
+          </div>
+
+          <div class="guide-card">
+            <h4>Flying (EAA Airfield planes)</h4>
+            <div class="guide-row"><span>Get In / Out (on the ground)</span><kbd>E or F</kbd></div>
+            <div class="guide-row"><span>Throttle Up / Down (it stays set)</span><kbd>↑ / ↓</kbd></div>
+            <div class="guide-row"><span>Bank &amp; Turn / Steer on the Ground</span><kbd>← →</kbd></div>
+            <div class="guide-row"><span>Climb (lift off at takeoff speed)</span><kbd>SPACE / W</kbd></div>
+            <div class="guide-row"><span>Dive / Descend to Land</span><kbd>SHIFT / S</kbd></div>
+            <div class="guide-row"><span>Touch Screen</span><kbd>STICK + CLIMB / DIVE</kbd></div>
           </div>
         </div>
 

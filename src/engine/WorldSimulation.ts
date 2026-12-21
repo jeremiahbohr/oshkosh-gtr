@@ -58,6 +58,7 @@ import {
   HOME_SAFE_PRICES,
   type InteriorObstacle,
   isBoatVehicle,
+  isPlaneVehicle,
   JON_JON_HOUSE_INTERIOR,
   normalizePlayerAvatar,
   PARKING_GARAGE_INTERIOR,
@@ -73,6 +74,7 @@ import { CityMap } from './CityMap';
 import { CombatSystem, findExternalWitness } from './CombatSystem';
 import { MissionSystem } from './MissionSystem';
 import {
+  isAirborneVehicle,
   resolveVehicleCollisions,
   resolveVehicleVsNpcCollisions,
   stepDynamicProps,
@@ -225,7 +227,11 @@ export class WorldSimulation {
     this.updateProximityTargets();
 
     const autoPortal = this.state.nearbyPoi;
+    const flyingNow = Boolean(
+      player.vehicleId && vehicles.some((v) => v.id === player.vehicleId && v.airborne),
+    );
     if (
+      !flyingNow &&
       autoPortal?.autoTriggerOnEnter &&
       autoPortal.targetCityId &&
       this.cityTransitionCooldown <= 0 &&
@@ -264,8 +270,9 @@ export class WorldSimulation {
         {
           throttle: -input.moveY,
           steer: input.moveX,
-          handbrake: input.handbrake,
-          boost: input.boost,
+          handbrake: isPlaneVehicle(activeCar.kind) ? false : input.handbrake,
+          boost: isPlaneVehicle(activeCar.kind) ? false : input.boost,
+          pitch: input.pitchInput ?? 0,
           speedBonusMult: speedMult,
           nitroDrainMult,
           laneAssist: this.state.drivingAssistEnabled,
@@ -302,18 +309,21 @@ export class WorldSimulation {
           tone: 'alert',
         });
       } else if (wreckedNow || activeCar.wrecked) {
+        const wasPlane = isPlaneVehicle(activeCar.kind);
         this.exitVehicle(events, false);
         player.health = Math.max(1, player.health - 24);
         player.invulnTimer = 1.2;
         events.push({
           type: 'toast',
-          text: `VEHICLE WRECKED! ${player.name.toUpperCase()} BAILED OUT!`,
+          text: wasPlane
+            ? `PLANE CRASHED! ${player.name.toUpperCase()} WALKED AWAY FROM IT. NEW PLANES WAIT AT EAA.`
+            : `VEHICLE WRECKED! ${player.name.toUpperCase()} BAILED OUT!`,
           tone: 'alert',
         });
       }
 
       // Classic GTA Drive-By Shooting: automatically uses Hyper-Pulse SMG or Pulse Sidearm from the car window!
-      if (input.fire && player.vehicleId) {
+      if (input.fire && player.vehicleId && !isPlaneVehicle(activeCar.kind)) {
         const driveByWeapon =
           player.unlockedWeapons.includes('plasma_smg') && (player.ammo.plasma_smg ?? 0) > 0
             ? 'plasma_smg'
@@ -411,7 +421,11 @@ export class WorldSimulation {
     for (const v of vehicles) {
       if (
         v.driver === 'none' &&
-        (v.speed > 2 || Math.abs(v.angularVelocity) > 0.05 || v.sinking || v.onFire)
+        (v.speed > 2 ||
+          Math.abs(v.angularVelocity) > 0.05 ||
+          v.sinking ||
+          v.onFire ||
+          Boolean(v.airborne))
       ) {
         stepVehiclePhysics(
           v,
@@ -966,6 +980,9 @@ export class WorldSimulation {
           if (isBoatVehicle(nearCar.kind)) {
             return { ok: false, message: 'Boats stay moored at Oshkosh Marina, not in the indoor car garage!' };
           }
+          if (isPlaneVehicle(nearCar.kind)) {
+            return { ok: false, message: 'Airplanes live on the EAA apron, not in the car garage!' };
+          }
           const entry: SavedGarageVehicle = {
             slotIndex,
             kind: nearCar.kind,
@@ -1242,6 +1259,7 @@ export class WorldSimulation {
         ...player,
         x: saveX,
         y: saveY,
+        z: activeCar && isAirborneVehicle(activeCar) ? 0 : player.z,
         vehicleId: null,
         vx: 0,
         vy: 0,
@@ -1250,7 +1268,7 @@ export class WorldSimulation {
       completedMissions: { ...this.state.completedMissions },
       stats: { ...this.state.stats },
       currentDistrict: this.state.currentDistrict,
-      savedVehicle: activeCar
+      savedVehicle: activeCar && !isPlaneVehicle(activeCar.kind)
         ? {
             kind: activeCar.kind,
             x: activeCar.x,
@@ -1987,6 +2005,19 @@ export class WorldSimulation {
     if (player.jacking) return;
 
     if (player.vehicleId) {
+      const ride = this.state.vehicles.find((v) => v.id === player.vehicleId);
+      if (ride && isPlaneVehicle(ride.kind)) {
+        if (ride.airborne) {
+          events.push({ type: 'toast', text: '✈ LAND THE PLANE BEFORE YOU GET OUT!', tone: 'alert' });
+          return;
+        }
+        if (ride.speed > 90) {
+          events.push({ type: 'toast', text: '✈ SLOW DOWN BEFORE YOU HOP OUT (PULL THE STICK BACK)', tone: 'alert' });
+          return;
+        }
+        this.exitVehicle(events, false);
+        return;
+      }
       if (
         nearbyPoi &&
         (nearbyPoi.kind === 'garage' ||
@@ -2655,6 +2686,13 @@ export class WorldSimulation {
         text: `⚓ ABOARD ${spec.name.toUpperCase()} — CRUISE LAKE WINNEBAGO OR HEAD UP THE FOX RIVER!`,
         tone: 'neon',
       });
+    } else if (isPlaneVehicle(v.kind)) {
+      v.planeThrottle = v.planeThrottle ?? 0;
+      events.push({
+        type: 'toast',
+        text: `✈ IN THE ${spec.name.toUpperCase()} — PUSH FORWARD FOR THROTTLE, HOLD CLIMB AT TAKEOFF SPEED`,
+        tone: 'neon',
+      });
     } else if (wasPolice) {
       this.wantedSystem.addHeat(wanted, 34, v.x, v.y, stats, events, 2);
     } else if (this.city.cityId === 'lambeau_north' && (wasOccupied || wasParkedTailgate)) {
@@ -2734,8 +2772,10 @@ export class WorldSimulation {
     }
 
     const sideAngle = car.angle - Math.PI / 2;
-    const exitX = car.x + Math.cos(sideAngle) * 36;
-    const exitY = car.y + Math.sin(sideAngle) * 36;
+    const exitDist = isPlaneVehicle(car.kind) ? 58 : 36;
+    if (isPlaneVehicle(car.kind)) car.planeThrottle = 0;
+    const exitX = car.x + Math.cos(sideAngle) * exitDist;
+    const exitY = car.y + Math.sin(sideAngle) * exitDist;
     const safe = this.city.resolveCircleCollision(exitX, exitY, 12);
     player.x = safe.x;
     player.y = safe.y;
@@ -3161,7 +3201,13 @@ export class WorldSimulation {
       if (v.wrecked || v.sinking) continue;
       const isBoat = isBoatVehicle(v.kind);
       if (boatsOnly && !isBoat) continue;
-      const reach = isBoat ? Math.max(maxRange, 94) : maxRange;
+      const reach = isBoat
+        ? Math.max(maxRange, 94)
+        : isPlaneVehicle(v.kind)
+          ? v.airborne
+            ? 0
+            : Math.max(maxRange, 112)
+          : maxRange;
       const d = dist(player.x, player.y, v.x, v.y);
       if (d < reach && d < bestDist) {
         best = v;

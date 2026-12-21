@@ -3475,6 +3475,35 @@ body {
   display: none;
 }
 
+/* Flying an EAA airplane: no weapons; the big right-thumb button is CLIMB, DIVE sits above it. */
+.touch-controls[data-mode='plane'] .touch-btn-fire,
+.touch-controls[data-mode='plane'] .touch-btn-aim,
+.touch-controls[data-mode='plane'] .touch-btn-weapon {
+  display: none;
+}
+
+.touch-controls[data-mode='plane'] .touch-btn-drift {
+  right: 26px;
+  bottom: 30px;
+  width: 92px;
+  height: 92px;
+  font-size: 14px;
+  border-color: rgba(74, 222, 128, 0.8);
+  color: #dcfce7;
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.3);
+}
+
+.touch-controls[data-mode='plane'] .touch-btn-drift.pressed {
+  background: rgba(74, 222, 128, 0.38);
+}
+
+.touch-controls[data-mode='plane'] .touch-btn-boost {
+  right: 38px;
+  bottom: 136px;
+  border-color: rgba(251, 146, 60, 0.8);
+  color: #ffedd5;
+}
+
 /* HUD re-layout so nothing sits under the thumbs. */
 body.touch-mode #game-canvas {
   touch-action: none;
@@ -3907,4 +3936,18 @@ body.touch-mode .phone-device {
   height: min(770px, 100%);
   max-height: 100%;
   box-sizing: border-box;
+}
+
+/* Airplane readout in the speedometer card */
+.plane-status {
+  margin-top: 4px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #e2e8f0;
+}
+
+.bar-throttle {
+  background: linear-gradient(90deg, #4ade80, #facc15);
 }

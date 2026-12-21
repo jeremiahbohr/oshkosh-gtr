@@ -535,6 +535,7 @@ export class WantedSystem {
       } else if (
         d <= 56 &&
         playerSpeed < 48 &&
+        player.z < 24 && // can't be pulled out of a plane that is in the air
         !player.arrestStruggle &&
         (player.arrestEscapeCooldown ?? 0) <= 0
       ) {

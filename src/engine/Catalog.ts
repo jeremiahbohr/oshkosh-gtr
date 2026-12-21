@@ -708,11 +708,163 @@ export const VEHICLE_SPECS: Record<VehicleKind, VehicleSpec> = {
     neonColor: '#facc15',
     isBoat: true,
   },
+  // Flyable EAA Airfield airplanes (parked on the museum apron in Oshkosh).
+  // length/width are the ground footprint used for collisions (fuselage, not full wingspan).
+  plane_high_wing: {
+    kind: 'plane_high_wing',
+    name: 'Fly-In High-Wing',
+    length: 110,
+    width: 44,
+    maxSpeed: 560,
+    reverseSpeed: 30,
+    acceleration: 210,
+    brakeForce: 260,
+    turnRate: 1.5,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 170,
+    mass: 2.2,
+    palette: ['#f8fafc'],
+    neonColor: '#b91c1c',
+    isPlane: true,
+    takeoffSpeed: 210,
+    stallSpeed: 175,
+  },
+  plane_cub: {
+    kind: 'plane_cub',
+    name: 'Yellow Taildragger',
+    length: 104,
+    width: 42,
+    maxSpeed: 470,
+    reverseSpeed: 30,
+    acceleration: 200,
+    brakeForce: 240,
+    turnRate: 1.7,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 150,
+    mass: 1.8,
+    palette: ['#facc15'],
+    neonColor: '#111827',
+    isPlane: true,
+    takeoffSpeed: 175,
+    stallSpeed: 145,
+  },
+  plane_warbird: {
+    kind: 'plane_warbird',
+    name: 'Silver Warbird',
+    length: 118,
+    width: 46,
+    maxSpeed: 820,
+    reverseSpeed: 30,
+    acceleration: 300,
+    brakeForce: 280,
+    turnRate: 1.35,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 230,
+    mass: 3.0,
+    palette: ['#cbd5e1'],
+    neonColor: '#dc2626',
+    isPlane: true,
+    takeoffSpeed: 270,
+    stallSpeed: 225,
+  },
+  plane_biplane: {
+    kind: 'plane_biplane',
+    name: 'Barnstormer Biplane',
+    length: 106,
+    width: 44,
+    maxSpeed: 520,
+    reverseSpeed: 30,
+    acceleration: 220,
+    brakeForce: 240,
+    turnRate: 1.85,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 160,
+    mass: 1.9,
+    palette: ['#1e3a8a'],
+    neonColor: '#f59e0b',
+    isPlane: true,
+    takeoffSpeed: 185,
+    stallSpeed: 150,
+  },
+  plane_sport: {
+    kind: 'plane_sport',
+    name: 'Sport Cruiser',
+    length: 112,
+    width: 44,
+    maxSpeed: 680,
+    reverseSpeed: 30,
+    acceleration: 250,
+    brakeForce: 260,
+    turnRate: 1.55,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 180,
+    mass: 2.2,
+    palette: ['#f1f5f9'],
+    neonColor: '#0284c7',
+    isPlane: true,
+    takeoffSpeed: 230,
+    stallSpeed: 190,
+  },
+  plane_racer: {
+    kind: 'plane_racer',
+    name: 'Orange Air Racer',
+    length: 108,
+    width: 42,
+    maxSpeed: 900,
+    reverseSpeed: 30,
+    acceleration: 330,
+    brakeForce: 280,
+    turnRate: 1.7,
+    grip: 9,
+    driftGrip: 9,
+    maxHealth: 150,
+    mass: 1.9,
+    palette: ['#ea580c'],
+    neonColor: '#f8fafc',
+    isPlane: true,
+    takeoffSpeed: 280,
+    stallSpeed: 230,
+  },
 };
 
 export function isBoatVehicle(kind: VehicleKind): boolean {
   return Boolean(VEHICLE_SPECS[kind]?.isBoat);
 }
+
+export function isPlaneVehicle(kind: VehicleKind): boolean {
+  return Boolean(VEHICLE_SPECS[kind]?.isPlane);
+}
+
+/** Visual style for each flyable airplane kind (shared by the 3D builder and the apron spawner). */
+export const PLANE_VARIANTS: Record<
+  string,
+  { variant: 'high_wing' | 'cub' | 'warbird' | 'biplane' | 'sport' | 'racer'; metallic?: boolean; blades: 2 | 3 | 4 }
+> = {
+  plane_high_wing: { variant: 'high_wing', blades: 2 },
+  plane_cub: { variant: 'cub', blades: 2 },
+  plane_warbird: { variant: 'warbird', metallic: true, blades: 4 },
+  plane_biplane: { variant: 'biplane', blades: 2 },
+  plane_sport: { variant: 'sport', blades: 3 },
+  plane_racer: { variant: 'racer', blades: 3 },
+};
+
+/**
+ * Tie-down spots on the EAA museum apron in Oshkosh. `angle` is the world heading; every plane
+ * is parked nose-west, pointing at the taxiway and the north-south runway (x = 1160).
+ */
+export const EAA_PLANE_SLOTS: Array<{ id: string; kind: VehicleKind; x: number; y: number; angle: number }> = [
+  { id: 'eaa_plane_high_wing', kind: 'plane_high_wing', x: 1560, y: 4420, angle: Math.PI - 0.24 },
+  { id: 'eaa_plane_cub', kind: 'plane_cub', x: 2020, y: 4420, angle: Math.PI + 0.18 },
+  { id: 'eaa_plane_warbird', kind: 'plane_warbird', x: 1560, y: 4730, angle: Math.PI + 0.14 },
+  { id: 'eaa_plane_biplane', kind: 'plane_biplane', x: 2020, y: 4730, angle: Math.PI - 0.22 },
+  { id: 'eaa_plane_sport', kind: 'plane_sport', x: 1560, y: 5040, angle: Math.PI - 0.16 },
+  { id: 'eaa_plane_racer', kind: 'plane_racer', x: 2020, y: 5040, angle: Math.PI + 0.26 },
+];
 
 export const SHOP_PRICES = {
   repairVehicle: 150,

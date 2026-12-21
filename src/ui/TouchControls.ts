@@ -100,15 +100,24 @@ export class TouchControls {
     if (!next) this.reset();
   }
 
-  /** Swap labels / buttons between on-foot and driving layouts. */
-  setInVehicle(inVehicle: boolean): void {
-    if (inVehicle === this.inVehicle && this.root.dataset.mode) return;
+  /** Swap labels / buttons between on-foot, driving and flying layouts. */
+  setInVehicle(inVehicle: boolean, inPlane = false): void {
+    const mode = inPlane ? 'plane' : inVehicle ? 'vehicle' : 'foot';
+    if (this.root.dataset.mode === mode) return;
+    const wasPlane = this.root.dataset.mode === 'plane';
     this.inVehicle = inVehicle;
-    this.root.dataset.mode = inVehicle ? 'vehicle' : 'foot';
+    this.root.dataset.mode = mode;
     const boost = this.buttons.get('boost');
-    if (boost) boost.textContent = inVehicle ? 'NITRO' : 'SPRINT';
+    if (boost) boost.textContent = inPlane ? 'DIVE' : inVehicle ? 'NITRO' : 'SPRINT';
+    // In a plane the DRIFT button becomes the big CLIMB button.
+    const drift = this.buttons.get('handbrake');
+    if (drift) drift.textContent = inPlane ? 'CLIMB' : 'DRIFT';
     if (inVehicle && this.aimToggled) this.setAim(false);
-    if (!inVehicle) this.releaseHold('handbrake');
+    if (!inVehicle || inPlane !== wasPlane) {
+      this.releaseHold('handbrake');
+      this.releaseHold('boost');
+      this.releaseHold('fire');
+    }
   }
 
   /** Aiming (over-the-shoulder camera + crosshair), from the AIM toggle. */
