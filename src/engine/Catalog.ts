@@ -1732,8 +1732,10 @@ export const BULLSEYE_INTERIOR = {
     })),
     // Front-west Starbucks-style coffee bar counter
     { minX: -2682, maxX: -2556, minY: 6344, maxY: 6366 },
-    // Front-east self-checkout kiosk bank
-    { minX: -2295, maxX: -2135, minY: 6344, maxY: 6368 },
+    // Front-east red self-checkout bank: back wall, 3 stations, snack end caps & drink cooler
+    { minX: -2336, maxX: -2101, minY: 6312, maxY: 6338 },
+    // Shopping cart nest by the front door
+    { minX: -2335, maxX: -2311, minY: 6392, maxY: 6406 },
   ] as InteriorObstacle[],
 } as const;
 

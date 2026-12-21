@@ -35,6 +35,8 @@ import {
   createStarbucksStyleCafeSignTexture,
   createWisconsinBeerPlaqueTexture,
 } from './ProceduralTextures';
+import { buildBullseyeStoreDetail } from './BullseyeStore';
+import { AISLE_CATEGORIES } from './BullseyeStoreArt';
 
 const isOshkoshCity = (cityId: CityId): boolean =>
   cityId === 'oshkosh' || cityId === 'lambeau_north';
@@ -3382,83 +3384,12 @@ export function buildBullseyeMarketInterior(textures: CityTexturePack): THREE.Gr
     }
   }
 
-  // Painted Target Bullseye murals on the rear north wall
-  for (const bx of [-2520, -2280]) {
-    const rOuter = new THREE.Mesh(new THREE.CircleGeometry(18, 24), targetRedMat);
-    rOuter.position.set(bx, 38, I.minY + 1.2);
-    const rMid = new THREE.Mesh(
-      new THREE.CircleGeometry(11.5, 22),
-      new THREE.MeshBasicMaterial({ color: '#ffffff' }),
-    );
-    rMid.position.set(bx, 38, I.minY + 1.5);
-    const rCore = new THREE.Mesh(new THREE.CircleGeometry(5.5, 18), targetRedMat);
-    rCore.position.set(bx, 38, I.minY + 1.8);
-    group.add(rOuter, rMid, rCore);
-  }
-
-  // 11 Double-Sided Red-Endcap Shelving Gondolas (`z = 6045..6275`, creating 12 tight shopping aisles!)
-  const boxColors = [
-    '#ef4444',
-    '#f59e0b',
-    '#3b82f6',
-    '#10b981',
-    '#f97316',
-    '#a855f7',
-    '#ec4899',
-    '#0ea5e9',
-    '#eab308',
-    '#f8fafc',
-  ];
-  const boxMats = boxColors.map((col) => new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 }));
-  const prodGeo = new THREE.BoxGeometry(5.2, 5.2, 13.5);
-  const shelfGeo = new THREE.BoxGeometry(14, 0.9, 228);
-  const spineGeo = new THREE.BoxGeometry(2.2, 27, 226);
-  const endCapGeo = new THREE.BoxGeometry(14.6, 28.5, 3.8);
-
-  I.gondolaXs.forEach((gx, gi) => {
-    const spine = new THREE.Mesh(spineGeo, steelMat);
-    spine.position.set(gx, 13.5, 6160);
-    group.add(spine);
-
-    // Bright Bullseye Red aisle endcaps on North & South tips
-    for (const ez of [6045, 6275]) {
-      const cap = new THREE.Mesh(endCapGeo, targetRedMat);
-      cap.position.set(gx, 14.25, ez);
-      group.add(cap);
-    }
-
-    // 4 stocked shelf decks with varied retail merchandise boxes on both sides
-    for (let tier = 0; tier < 4; tier++) {
-      const sy = 3.2 + tier * 6.8;
-      const plank = new THREE.Mesh(shelfGeo, steelMat);
-      plank.position.set(gx, sy, 6160);
-      group.add(plank);
-
-      for (const sideX of [-4.2, 4.2]) {
-        for (let zi = 0; zi < 12; zi++) {
-          const item = new THREE.Mesh(prodGeo, boxMats[(gi * 5 + tier * 3 + zi) % boxMats.length]);
-          item.position.set(gx + sideX, sy + 2.95, 6062 + zi * 18);
-          group.add(item);
-        }
-      }
-    }
-  });
+  // Stocked shelving (products match each aisle sign), cooler & freezer walls,
+  // and the red three-station self-checkout bank — see BullseyeStore.ts
+  buildBullseyeStoreDetail(group, I);
 
   // 12 Overhead Hanging Red-and-White Aisle Markers (`AISLE 1`..`AISLE 12`)
-  const aisleNames = [
-    'Grocery',
-    'Snacks',
-    'Baby',
-    'Toys',
-    'Home',
-    'Kitchen',
-    'Tech',
-    'Apparel',
-    'Beauty',
-    'Seasonal',
-    'Sports',
-    'Pets',
-  ];
+  const aisleNames = AISLE_CATEGORIES;
   I.aisleXs.forEach((ax, ai) => {
     const sign = createDoubleFacedSign(
       createBullseyeAisleSignTexture(ai + 1, aisleNames[ai] ?? 'Deals'),
@@ -3508,23 +3439,6 @@ export function buildBullseyeMarketInterior(textures: CityTexturePack): THREE.Gr
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 14, 8), darkSlateMat);
     stem.position.set(tx, 7, 6394);
     group.add(tbl, stem);
-  }
-
-  // Front-East Self-Checkout Lanes & Red Shopping Cart Nest
-  for (let kx = -2280; kx <= -2155; kx += 41) {
-    const kiosk = new THREE.Mesh(new THREE.BoxGeometry(18, 15, 20), darkSlateMat);
-    kiosk.position.set(kx, 7.5, 6356);
-    const kScreen = new THREE.Mesh(
-      new THREE.BoxGeometry(10, 7, 1.4),
-      new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
-    );
-    kScreen.position.set(kx, 18.5, 6356);
-    group.add(kiosk, kScreen);
-  }
-  for (let cx = -2332; cx <= -2314; cx += 6) {
-    const cart = new THREE.Mesh(new THREE.BoxGeometry(4.5, 11, 14), targetRedMat);
-    cart.position.set(cx, 6.5, 6398);
-    group.add(cart);
   }
 
   // Front Exit Double Sliding Automatic Doors (`exitDoor = -2400, 6408`)
