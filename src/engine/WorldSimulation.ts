@@ -922,14 +922,15 @@ export class WorldSimulation {
           if (player.cash < cost) {
             return { ok: false, message: `Need $${cost}.` };
           }
-          player.cash -= cost;
           if (fish === 'whitefish' && side === 'cole_slaw') {
+            // Secret Oshkosh regular's order: meal is on the house + $100 bonus + full stat max!
+            const bonusCash = 100;
+            player.cash += bonusCash;
             player.energy = player.maxEnergy;
             player.stamina = player.maxEnergy;
             player.health = player.maxHealth;
-            player.armor = Math.min(player.maxArmor, player.armor + 50);
-            const silentEvents: WorldEvent[] = [];
-            this.awardStreetRep(150, silentEvents);
+            player.armor = player.maxArmor;
+            this.awardStreetRep(150, this.pendingUiEvents);
             let clearedHeat = false;
             if (this.state.wanted.stars > 0 && this.state.wanted.stars <= 2) {
               this.state.wanted.stars = 0;
@@ -938,15 +939,22 @@ export class WorldSimulation {
               this.state.wanted.inPoliceSight = false;
               clearedHeat = true;
             }
+            const perks = ['+$100 BONUS', 'MAX HEALTH', 'MAX ARMOR', 'MAX ENERGY', '+150 REP'];
+            if (clearedHeat) perks.push('HEAT CLEARED');
             this.pendingUiEvents.push({
               type: 'reward_icons',
               icons: clearedHeat
-                ? ['✨', '🐟', '🥗', '❤️', '⚡', '🛡️', '👑', '🕊️']
-                : ['✨', '🐟', '🥗', '❤️', '⚡', '🛡️', '👑'],
+                ? ['✨', '🐟', '🥗', '💵', '❤️', '⚡', '🛡️', '👑', '🕊️']
+                : ['✨', '🐟', '🥗', '💵', '❤️', '⚡', '🛡️', '👑'],
               isSpecial: true,
+              title: '★ SECRET OSHKOSH ORDER FOUND! ★',
+              subtitle: 'Luke: "Whitefish & Cole Slaw?! True Deb\'s regular — dinner\'s on the house!"',
+              cashBonus: bonusCash,
+              perks,
             });
             return { ok: true, message: '' };
           }
+          player.cash -= cost;
           player.energy = Math.min(player.maxEnergy, player.energy + 70);
           player.stamina = player.energy;
           player.health = Math.min(player.maxHealth, player.health + 55);

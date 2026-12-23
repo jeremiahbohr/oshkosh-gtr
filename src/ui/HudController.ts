@@ -352,20 +352,66 @@ export class HudController {
     }
   }
 
-  showRewardIconsBurst(icons: string[], isSpecial = false): void {
-    this.root.querySelectorAll('.reward-icon-burst').forEach((el) => el.remove());
+  showRewardIconsBurst(
+    icons: string[],
+    isSpecial = false,
+    opts?: { title?: string; subtitle?: string; cashBonus?: number; perks?: string[] },
+  ): void {
+    this.root.querySelectorAll('.reward-icon-burst, .easter-egg-screen-flash').forEach((el) => el.remove());
+
+    const hasRichCard = Boolean(isSpecial && (opts?.title || opts?.cashBonus || opts?.perks?.length));
+    if (hasRichCard) {
+      const flash = document.createElement('div');
+      flash.className = 'easter-egg-screen-flash';
+      this.root.appendChild(flash);
+      window.setTimeout(() => flash.remove(), 1250);
+    }
+
     const burst = document.createElement('div');
-    burst.className = isSpecial ? 'reward-icon-burst special' : 'reward-icon-burst';
-    burst.innerHTML = icons
+    burst.className = hasRichCard
+      ? 'reward-icon-burst special easter-egg-card'
+      : isSpecial
+        ? 'reward-icon-burst special'
+        : 'reward-icon-burst';
+
+    const iconsHtml = icons
       .map(
         (icon, idx) =>
           `<span class="reward-icon-chip" style="animation-delay:${idx * 55}ms">${icon}</span>`,
       )
       .join('');
+
+    if (hasRichCard) {
+      const titleHtml = opts?.title
+        ? `<div class="easter-egg-kicker">${escapeHtml(opts.title)}</div>`
+        : '';
+      const cashHtml =
+        opts?.cashBonus && opts.cashBonus > 0
+          ? `<div class="easter-egg-bonus">+$${opts.cashBonus.toLocaleString()} BONUS!</div>`
+          : '';
+      const perksHtml = opts?.perks?.length
+        ? `<div class="easter-egg-perks">${opts.perks
+            .map(
+              (perk, idx) =>
+                `<span class="easter-egg-perk" style="animation-delay:${180 + idx * 65}ms">${escapeHtml(perk)}</span>`,
+            )
+            .join('')}</div>`
+        : '';
+      const subHtml = opts?.subtitle
+        ? `<div class="easter-egg-quote">${escapeHtml(opts.subtitle)}</div>`
+        : '';
+      burst.innerHTML = `${titleHtml}${cashHtml}<div class="reward-icon-row">${iconsHtml}</div>${perksHtml}${subHtml}`;
+    } else {
+      burst.innerHTML = iconsHtml;
+    }
+
     this.root.appendChild(burst);
-    window.setTimeout(() => {
-      burst.remove();
-    }, isSpecial ? 2400 : 1900);
+    window.setTimeout(
+      () => {
+        burst.remove();
+      },
+      hasRichCard ? 4600 : isSpecial ? 2400 : 1900,
+    );
   }
 
   showBannerCard(title: string, subtitle: string, accent: string, portraitHtml = '', durationMs = 4600): void {
@@ -395,7 +441,16 @@ export class HudController {
       } else if (ev.type === 'food_eaten') {
         this.showFoodPopup(ev.icon, ev.cost, ev.healthGain, ev.energyGain, ev.x, ev.y);
       } else if (ev.type === 'reward_icons') {
-        this.showRewardIconsBurst(ev.icons, Boolean(ev.isSpecial));
+        this.showRewardIconsBurst(ev.icons, Boolean(ev.isSpecial), {
+          title: ev.title,
+          subtitle: ev.subtitle,
+          cashBonus: ev.cashBonus,
+          perks: ev.perks,
+        });
+        if (ev.cashBonus && ev.cashBonus > 0) {
+          this.showCashPopup(ev.cashBonus, this.lastPlayerPos.x, this.lastPlayerPos.y, 28);
+          this.suppressNextDeltaPop = true;
+        }
       } else if (ev.type === 'weapon_handoff') {
         const contact = CONTACTS[ev.contactId];
         const wName = WEAPON_SPECS[ev.weaponId]?.name ?? ev.weaponId;

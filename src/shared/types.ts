@@ -901,6 +901,10 @@ export type WorldEvent =
       type: 'reward_icons';
       icons: string[];
       isSpecial?: boolean;
+      title?: string;
+      subtitle?: string;
+      cashBonus?: number;
+      perks?: string[];
     }
   | { type: 'wanted_changed'; stars: number }
   | { type: 'toast'; text: string; tone: 'neon' | 'gold' | 'alert' | 'success' }

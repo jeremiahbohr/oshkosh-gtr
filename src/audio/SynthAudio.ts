@@ -1168,6 +1168,19 @@ export class SynthAudio {
             this.playTone(hz, 0.22, 'sine', 0.18, this.ctx!.currentTime + idx * 0.075);
           });
           break;
+        case 'reward_icons':
+          if (ev.isSpecial) {
+            const now = this.ctx.currentTime;
+            [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98].forEach((hz, idx) => {
+              this.playTone(hz, 0.26, 'triangle', 0.2, now + idx * 0.065);
+            });
+            // Crisp register ding accent at the top of the fanfare
+            this.playTone(2093.0, 0.34, 'sine', 0.16, now + 0.44);
+          } else {
+            this.playTone(523.25, 0.1, 'triangle', 0.12);
+            this.playTone(659.25, 0.14, 'triangle', 0.12, this.ctx.currentTime + 0.07);
+          }
+          break;
         case 'busted':
           this.playBustedSting();
           break;
