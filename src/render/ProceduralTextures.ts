@@ -15,6 +15,7 @@ export interface FacadeMaterialSet {
   emissiveMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   normalMap: THREE.CanvasTexture;
+  roomGrid: [number, number];
 }
 
 export interface CityTexturePack {
@@ -798,7 +799,18 @@ function createSkyscraperFacadePack(opts: FacadePackOptions): FacadeMaterialSet 
   map.colorSpace = THREE.SRGBColorSpace;
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { map, roughnessMap, emissiveMap, bumpMap, normalMap };
+  const roomGrid: [number, number] =
+    pattern === 'curtain_wall'
+      ? [10, 14]
+      : pattern === 'art_deco_ribs'
+        ? [8, 14]
+        : pattern === 'ribbon_modern'
+          ? [8, 12]
+          : pattern === 'masonry_paired'
+            ? [6, 12]
+            : [8, 16];
+
+  return { map, roughnessMap, emissiveMap, bumpMap, normalMap, roomGrid };
 }
 
 /**

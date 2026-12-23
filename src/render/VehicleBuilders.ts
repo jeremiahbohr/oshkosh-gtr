@@ -27,6 +27,11 @@ export interface VehicleVisual {
   glbFrontWheels?: THREE.Object3D[];
   glowPlane: THREE.Mesh;
   headlightCone: THREE.Mesh;
+  headlightMat?: THREE.MeshBasicMaterial;
+  brakeLightMat?: THREE.MeshBasicMaterial;
+  reverseLightMat?: THREE.MeshBasicMaterial;
+  brakeGlowPlane?: THREE.Mesh;
+  prevForwardSpeed?: number;
   wheels: THREE.Mesh[];
   frontWheelPivots: THREE.Group[];
   nitroMesh: THREE.Mesh;
@@ -1068,6 +1073,23 @@ export function buildSculptedVehicle(
   headlightCone.position.set(len / 2 + 56, 0.62, 0);
   group.add(headlightCone);
 
+  // Dynamic rear crimson brake-light bounce pool on the asphalt behind the bumper
+  const brakeGlowPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(len * 0.72, wid * 1.55),
+    new THREE.MeshBasicMaterial({
+      color: '#ff1f4b',
+      alphaMap: textures.underglowAlpha,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  brakeGlowPlane.rotation.x = -Math.PI / 2;
+  brakeGlowPlane.position.set(-len / 2 - 14, 0.59, 0);
+  brakeGlowPlane.visible = false;
+  group.add(brakeGlowPlane);
+
   // Tier 4 5-spoke alloy wheels with treaded rubber tires, brake rotors & painted calipers!
   const wheels: THREE.Mesh[] = [];
   const frontWheelPivots: THREE.Group[] = [];
@@ -1416,6 +1438,11 @@ export function buildSculptedVehicle(
     chassisMat,
     glowPlane,
     headlightCone,
+    headlightMat: headMat,
+    brakeLightMat: tailRedMat,
+    reverseLightMat: reverseMat,
+    brakeGlowPlane,
+    prevForwardSpeed: 0,
     wheels,
     frontWheelPivots,
     nitroMesh,

@@ -10,6 +10,7 @@
  */
 
 import * as THREE from 'three';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { assetUrl } from '../shared/assetUrl';
@@ -130,20 +131,40 @@ const ASSET_MANIFEST: Record<string, string> = {
 
 export class AssetRegistry {
   private readonly loader = new GLTFLoader();
+  private readonly dracoLoader = new DRACOLoader();
   private readonly cache = new Map<string, LoadedAsset>();
   private readonly sharedMaps = new Map<string, THREE.CanvasTexture>();
   private loaded = false;
 
+  constructor() {
+    this.dracoLoader.setDecoderPath(assetUrl('/draco/'));
+    this.dracoLoader.setDecoderConfig({ type: 'wasm' });
+    this.loader.setDRACOLoader(this.dracoLoader);
+  }
+
   /**
-   * Normalizes a glTF colormap texture into a single shared RGBA `CanvasTexture` per model folder.
-   * This avoids iOS Safari / Metal WebGL2 `ImageBitmap` + `NearestMipmapNearestFilter` texture
-   * upload/completeness quirks (which caused residential `.glb` houses to sample black) and
-   * deduplicates 10+ identical `colormap.png` GPU textures down to 1 per folder.
+   * Normalizes a legacy Kenney palette `colormap` texture into a single shared RGBA `CanvasTexture`
+   * per model folder (avoiding iOS Safari / Metal WebGL2 `ImageBitmap` + mipmap completeness quirks
+   * and deduplicating 10+ identical `colormap.png` GPU textures down to 1 per folder).
    */
   private getNormalizedPaletteMap(folder: string, srcTex: THREE.Texture): THREE.CanvasTexture {
     const existing = this.sharedMaps.get(folder);
     if (existing) return existing;
 
+    const tex = this.bakeSafeCanvasTexture(srcTex, true, `${folder}/Textures/colormap.png`);
+    this.sharedMaps.set(folder, tex);
+    return tex;
+  }
+
+  /**
+   * Converts an `ImageBitmap`-backed glTF texture into a Safari-safe RGBA `CanvasTexture` while
+   * preserving colorSpace, wrapping, and (for non-palette PBR maps) linear filtering.
+   */
+  private bakeSafeCanvasTexture(
+    srcTex: THREE.Texture,
+    isPaletteAtlas: boolean,
+    fallbackRelativePath?: string,
+  ): THREE.CanvasTexture {
     const img = srcTex.image as (CanvasImageSource & { width?: number; height?: number }) | undefined;
     const w = img?.width || 512;
     const h = img?.height || 512;
@@ -157,13 +178,16 @@ export class AssetRegistry {
     if (img && img.width && img.height) {
       try {
         ctx.drawImage(img, 0, 0, w, h);
-        // Sample the colorful bottom half of the palette atlas (v > 0.35) to verify decode succeeded
-        const sample = ctx.getImageData(0, Math.floor(h * 0.35), w, Math.max(1, Math.floor(h * 0.55))).data;
-        for (let i = 0; i < sample.length; i += 64) {
-          if (sample[i] > 4 || sample[i + 1] > 4 || sample[i + 2] > 4) {
-            hasNonBlack = true;
-            break;
+        if (isPaletteAtlas) {
+          const sample = ctx.getImageData(0, Math.floor(h * 0.35), w, Math.max(1, Math.floor(h * 0.55))).data;
+          for (let i = 0; i < sample.length; i += 64) {
+            if (sample[i] > 4 || sample[i + 1] > 4 || sample[i + 2] > 4) {
+              hasNonBlack = true;
+              break;
+            }
           }
+        } else {
+          hasNonBlack = true;
         }
       } catch {
         hasNonBlack = false;
@@ -171,19 +195,19 @@ export class AssetRegistry {
     }
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.flipY = false;
+    tex.colorSpace = srcTex.colorSpace || THREE.SRGBColorSpace;
+    tex.flipY = srcTex.flipY;
     tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
-    tex.wrapS = THREE.ClampToEdgeWrapping;
-    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = isPaletteAtlas ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = !isPaletteAtlas;
+    tex.wrapS = isPaletteAtlas ? THREE.ClampToEdgeWrapping : srcTex.wrapS;
+    tex.wrapT = isPaletteAtlas ? THREE.ClampToEdgeWrapping : srcTex.wrapT;
+    tex.repeat.copy(srcTex.repeat);
+    tex.offset.copy(srcTex.offset);
     tex.needsUpdate = true;
 
-    // Fallback: if ImageBitmap decode ever returned blank pixels (e.g. WebKit edge case),
-    // reload the PNG via standard HTMLImageElement and repaint the shared CanvasTexture.
-    if (!hasNonBlack && typeof Image !== 'undefined') {
-      const fallbackUrl = assetUrl(`${folder}/Textures/colormap.png`);
+    if (!hasNonBlack && fallbackRelativePath && typeof Image !== 'undefined') {
+      const fallbackUrl = assetUrl(fallbackRelativePath);
       const htmlImg = new Image();
       htmlImg.crossOrigin = 'anonymous';
       htmlImg.onload = () => {
@@ -194,8 +218,13 @@ export class AssetRegistry {
       htmlImg.src = fallbackUrl;
     }
 
-    this.sharedMaps.set(folder, tex);
     return tex;
+  }
+
+  private isLegacyPaletteMap(tex: THREE.Texture, matName: string): boolean {
+    const texName = (tex.name || '').toLowerCase();
+    const mName = (matName || '').toLowerCase();
+    return texName.includes('colormap') || mName === 'colormap';
   }
 
   async preloadAll(onProgress?: (loaded: number, total: number) => void): Promise<void> {
@@ -226,9 +255,17 @@ export class AssetRegistry {
               for (const m of mats) {
                 if (m instanceof THREE.MeshStandardMaterial && m.map) {
                   const prevMap = m.map;
-                  const normalized = this.getNormalizedPaletteMap(folder, prevMap);
-                  if (normalized !== prevMap) {
-                    m.map = normalized;
+                  if (this.isLegacyPaletteMap(prevMap, m.name)) {
+                    const normalized = this.getNormalizedPaletteMap(folder, prevMap);
+                    if (normalized !== prevMap) {
+                      m.map = normalized;
+                      m.needsUpdate = true;
+                      prevMap.dispose();
+                    }
+                  } else if (typeof ImageBitmap !== 'undefined' && prevMap.image instanceof ImageBitmap) {
+                    // Full PBR Blender GLB with its own embedded texture: preserve unique map safely
+                    const safeMap = this.bakeSafeCanvasTexture(prevMap, false);
+                    m.map = safeMap;
                     m.needsUpdate = true;
                     prevMap.dispose();
                   }

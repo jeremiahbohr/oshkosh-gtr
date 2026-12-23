@@ -111,6 +111,10 @@ import {
   createViceEnvironmentMap,
 } from './ProceduralTextures';
 import {
+  applyInteriorParallaxShader,
+  createInteriorParallaxUniforms,
+} from './InteriorParallaxShader';
+import {
   createRealisticWaterMaterial,
   createRealisticWaterUniforms,
 } from './RealisticWater';
@@ -232,6 +236,7 @@ export class ThreeRenderer {
   private readonly dynamicEnv: DynamicEnvironment;
   private readonly wetAsphaltUniforms = createWetAsphaltUniforms();
   private readonly waterUniforms = createRealisticWaterUniforms();
+  private readonly interiorParallaxUniforms = createInteriorParallaxUniforms();
   private viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
   private viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 720;
 
@@ -860,6 +865,9 @@ export class ThreeRenderer {
       this.waterUniforms.uSunDir.value.copy(this.dayNight.currentSunDir);
       this.waterUniforms.uEnableRipples.value = this.qualityPreset.enableWaterRipples ? 1 : 0;
 
+      this.interiorParallaxUniforms.uCityLightLevel.value = this.dayNight.cityLightLevel;
+      this.interiorParallaxUniforms.uEnableParallax.value = this.qualityPreset.id === 'low' ? 0 : 1;
+
       SHARED_FOLIAGE_WIND.uTime.value = this.animTime;
       SHARED_FOLIAGE_WIND.uStrength.value = this.qualityPreset.enableWindSway
         ? 0.85 + this.rainBlend * 1.15
@@ -1244,9 +1252,10 @@ export class ThreeRenderer {
       if (activeCar && !activeCar.wrecked && !activeCar.sinking && activeCar.empDisabledTimer <= 0) {
         const fx = Math.cos(activeCar.angle);
         const fz = Math.sin(activeCar.angle);
-        this.headlightSpot.intensity = this.dayNight.isNighttime ? 230 : 45;
+        const headDrive = Math.max(this.dayNight.cityLightLevel, this.rainBlend * 0.65);
+        this.headlightSpot.intensity = lerp(35, 310, headDrive);
         this.headlightSpot.position.set(activeCar.x + fx * 22, activeCar.z + 13, activeCar.y + fz * 22);
-        this.headlightTarget.position.set(activeCar.x + fx * 190, activeCar.z + 2, activeCar.y + fz * 190);
+        this.headlightTarget.position.set(activeCar.x + fx * 205, activeCar.z + 2, activeCar.y + fz * 205);
         this.headlightTarget.updateMatrixWorld();
       } else {
         this.headlightSpot.intensity = 0;
@@ -2006,8 +2015,8 @@ export class ThreeRenderer {
       roughness: 0.65,
       metalness: 0.14,
     });
-    this.facadeMats = this.textures.facades.map(
-      (set) =>
+    this.facadeMats = this.textures.facades.map((set) =>
+      applyInteriorParallaxShader(
         new THREE.MeshStandardMaterial({
           map: set.map,
           roughnessMap: set.roughnessMap,
@@ -2020,6 +2029,9 @@ export class ThreeRenderer {
           metalness: 0.3,
           envMapIntensity: 1.65,
         }),
+        set.roomGrid,
+        this.interiorParallaxUniforms,
+      ),
     );
 
     // Measure each drawn roof before it joins its chunk, so planes land on (and crash into)
@@ -3438,10 +3450,64 @@ export class ThreeRenderer {
         }
         vis.glowPlane.visible = false;
         vis.headlightCone.visible = false;
+        if (vis.brakeGlowPlane) vis.brakeGlowPlane.visible = false;
+        if (vis.headlightMat) vis.headlightMat.color.set('#334155');
+        if (vis.brakeLightMat) vis.brakeLightMat.color.set('#3f0d19');
+        if (vis.reverseLightMat) vis.reverseLightMat.color.set('#1e293b');
       } else if (!v.wrecked) {
+        const lightLevel = Math.max(this.dayNight.cityLightLevel, this.rainBlend * 0.55);
+        const lightsPowered = !v.sinking && v.empDisabledTimer <= 0;
+        const isOccupied = v.driver !== 'none';
+        const fx = Math.cos(v.angle);
+        const fz = Math.sin(v.angle);
+        const fwdSpeed = v.vx * fx + v.vy * fz;
+        const lateralSlipNow = Math.abs(-fz * v.vx + fx * v.vy);
+        const prevFwd = vis.prevForwardSpeed ?? fwdSpeed;
+        const fwdAccel = (fwdSpeed - prevFwd) / Math.max(0.008, dt);
+        vis.prevForwardSpeed = fwdSpeed;
+
+        const isReversing = lightsPowered && isOccupied && fwdSpeed < -12;
+        const isBraking =
+          lightsPowered &&
+          isOccupied &&
+          ((fwdSpeed > 22 && fwdAccel < -95) ||
+            (lateralSlipNow > 52 && v.speed > 70) ||
+            (v.driver === 'player' && Math.abs(fwdSpeed) < 8 && !isReversing));
+
         vis.glowPlane.visible = !v.sinking && this.dayNight.neonStrength > 0.35;
-        vis.headlightCone.visible =
-          !v.sinking && v.empDisabledTimer <= 0 && this.dayNight.isNighttime;
+        const showHeadCone = lightsPowered && (isOccupied || lightLevel > 0.45) && lightLevel > 0.22;
+        vis.headlightCone.visible = showHeadCone;
+        if (showHeadCone && vis.headlightCone.material instanceof THREE.MeshBasicMaterial) {
+          const wetBoost = 1 + this.rainBlend * 0.28;
+          vis.headlightCone.material.opacity = clamp((0.24 + lightLevel * 0.48) * wetBoost, 0, 0.82);
+        }
+
+        if (vis.headlightMat) {
+          const headBoost = !lightsPowered ? 0.14 : isOccupied ? lerp(0.95, 2.35, lightLevel) : lerp(0.28, 0.9, lightLevel);
+          vis.headlightMat.color.set('#fffef2').multiplyScalar(headBoost);
+        }
+        if (vis.brakeLightMat) {
+          const tailBoost = !lightsPowered
+            ? 0.18
+            : isBraking
+              ? 3.35
+              : isOccupied
+                ? lerp(0.68, 1.65, lightLevel)
+                : lerp(0.24, 0.65, lightLevel);
+          vis.brakeLightMat.color.set(isBraking ? '#ff1744' : '#e11d48').multiplyScalar(tailBoost);
+        }
+        if (vis.reverseLightMat) {
+          const revBoost = isReversing ? 2.55 : 0.22;
+          vis.reverseLightMat.color.set(isReversing ? '#ffffff' : '#94a3b8').multiplyScalar(revBoost);
+        }
+        if (vis.brakeGlowPlane) {
+          const showBrakePool = lightsPowered && !isGarageVeh && (isBraking || (isOccupied && lightLevel > 0.45));
+          vis.brakeGlowPlane.visible = showBrakePool;
+          if (showBrakePool && vis.brakeGlowPlane.material instanceof THREE.MeshBasicMaterial) {
+            const basePool = isBraking ? lerp(0.32, 0.72, lightLevel) : lightLevel * 0.22;
+            vis.brakeGlowPlane.material.opacity = clamp(basePool * (1 + this.rainBlend * 0.35), 0, 0.85);
+          }
+        }
       }
 
       const healthRatio = v.health / v.maxHealth;

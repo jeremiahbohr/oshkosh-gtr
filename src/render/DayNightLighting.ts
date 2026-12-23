@@ -12,6 +12,10 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../shared/math';
 import { type AtmosphericSkyUniforms, createAtmosphericSkyMaterial } from './AtmosphericSky';
 import type { EnvironmentProbeState } from './DynamicEnvironment';
+import {
+  createVolumetricSunShafts,
+  type VolumetricSunShaftUniforms,
+} from './VolumetricSunShafts';
 
 interface KeyframePalette {
   hour: number;
@@ -220,6 +224,8 @@ export class DayNightLighting {
   cloudOpacityScale = 1.0;
 
   private readonly sunHalo: THREE.Mesh;
+  private readonly sunShaftsMesh: THREE.Mesh;
+  private readonly sunShaftsUniforms: VolumetricSunShaftUniforms;
   private readonly sunDiscMat: THREE.MeshBasicMaterial;
   private readonly sunHaloMat: THREE.MeshBasicMaterial;
   private readonly horizonClip: THREE.Plane;
@@ -303,7 +309,10 @@ export class DayNightLighting {
     this.sunHalo = new THREE.Mesh(new THREE.PlaneGeometry(1500, 1500), this.sunHaloMat);
     this.sunHalo.renderOrder = 1;
     this.sunHalo.position.z = -2;
-    this.sunMesh.add(this.sunHalo);
+    const shafts = createVolumetricSunShafts();
+    this.sunShaftsMesh = shafts.mesh;
+    this.sunShaftsUniforms = shafts.uniforms;
+    this.sunMesh.add(this.sunShaftsMesh, this.sunHalo);
     this.sunMesh.position.set(centerX + SUN_DISTANCE, 300, centerZ);
   }
 
@@ -463,6 +472,19 @@ export class DayNightLighting {
       this.sunHaloMat.opacity = haloAlpha;
       this.sunHalo.scale.setScalar(lerp(1.0, 0.7, high));
       this.sunMesh.scale.setScalar(lerp(1.18, 1.0, high));
+
+      // Golden crepuscular sun shafts peak warmly at sunrise/sunset and stay subtle at high noon
+      const goldenBand = smoothstep(-0.04, 0.08, sun.y) * (1 - smoothstep(0.18, 0.56, sun.y));
+      const noonCorona = smoothstep(0.12, 0.45, sun.y) * 0.22;
+      const shaftStrength = (goldenBand * 0.62 + noonCorona) * haloAlpha;
+      this.sunShaftsMesh.visible = shaftStrength > 0.005;
+      if (this.sunShaftsMesh.visible) {
+        this.sunShaftsUniforms.uTime.value = animTime;
+        this.sunShaftsUniforms.uIntensity.value = shaftStrength;
+        this.sunShaftsUniforms.uColor.value.copy(this.haloLow).lerp(this.haloHigh, high);
+        this.sunShaftsUniforms.uWarmColor.value.copy(this.tmpHor).lerp(this.discLow, 0.35);
+        this.sunShaftsUniforms.uHorizonY.value = 0;
+      }
     }
 
     hemiLight.color.copy(this.tmpHemiSky);
