@@ -88,6 +88,21 @@ export class CityNightLights {
         this.addHouseMaterial(mat);
         return;
       }
+      if (mat.userData.wiHouseWindow) {
+        mesh.getWorldPosition(tmpPos);
+        if (hash01(tmpPos.x, tmpPos.y, tmpPos.z) > 0.72) return;
+        let lit = nightClones.get(mat.uuid);
+        if (!lit) {
+          lit = mat.clone();
+          lit.emissive.set(WARM_TINTS[nightClones.size % WARM_TINTS.length]);
+          lit.emissiveIntensity = 0;
+          nightClones.set(mat.uuid, lit);
+          this.nightPanes.push(lit);
+        }
+        mesh.material = lit;
+        panesLit++;
+        return;
+      }
       if (mat.userData.nightLights === false || mat.emissiveMap || mat.map) return;
       const glassy = luminance(mat.color) < 0.12 && mat.roughness <= 0.35;
       if (!glassy || !isPaneShaped(mesh)) return;

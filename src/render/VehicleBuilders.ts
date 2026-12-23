@@ -328,7 +328,7 @@ function getFlushRoofGeometry(kind: VehicleKind, roofLen: number, roofW: number)
 export function buildSculptedVehicle(
   v: VehicleEntity,
   textures: CityTexturePack,
-  _assets?: AssetRegistry,
+  assets?: AssetRegistry,
 ): VehicleVisual {
   if (isBoatVehicle(v.kind)) {
     return buildBoatVisual(v, textures);
@@ -369,28 +369,55 @@ export function buildSculptedVehicle(
         envMapIntensity: 1.9,
       });
 
-  const { bodyGeo, cabinGeo } = getVehicleProfileGeometries(v.kind);
-  const bodyMesh = new THREE.Mesh(bodyGeo, chassisMat);
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  bodyGroup.add(bodyMesh);
+  const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fffef2').multiplyScalar(1.9) });
+  const amberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f59e0b').multiplyScalar(1.4) });
+  const reverseMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e2e8f0').multiplyScalar(1.25) });
+  const tailRedMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e11d48').multiplyScalar(1.85) });
+  let redBarMat: THREE.MeshBasicMaterial | undefined;
+  let blueBarMat: THREE.MeshBasicMaterial | undefined;
+  if (v.kind === 'cruiser_pd') {
+    redBarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1e56').multiplyScalar(2.2) });
+    blueBarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#00c8ff').multiplyScalar(2.2) });
+  }
+  const bezelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.85, roughness: 0.2 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0e2238',
+    transparent: true,
+    opacity: 0.34,
+    depthWrite: false,
+    roughness: 0.05,
+    metalness: 0.28,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    envMapIntensity: 2.3,
+  });
 
-  // Transparent smoked automotive glass greenhouse + flush beveled roof cap + point-to-point A/B/C pillars!
-  if (cabinGeo) {
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#0e2238',
-      transparent: true,
-      opacity: 0.34,
-      depthWrite: false,
-      roughness: 0.05,
-      metalness: 0.28,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 2.3,
-    });
-    const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
-    cabinMesh.renderOrder = 2;
-    bodyGroup.add(cabinMesh);
+  // Prefer Blender 4.0 sculpted mid-poly hero `.glb` shell when available for hero classes!
+  const heroBody = assets?.cloneHeroVehicleBody(v.kind, {
+    chassisMat,
+    glassMat,
+    headlightMat: headMat,
+    brakeLightMat: tailRedMat,
+    reverseLightMat: reverseMat,
+    amberMat,
+    redBarMat,
+    blueBarMat,
+  });
+
+  if (heroBody) {
+    bodyGroup.add(heroBody);
+  } else {
+    const { bodyGeo, cabinGeo } = getVehicleProfileGeometries(v.kind);
+    const bodyMesh = new THREE.Mesh(bodyGeo, chassisMat);
+    bodyMesh.castShadow = true;
+    bodyMesh.receiveShadow = true;
+    bodyGroup.add(bodyMesh);
+
+    // Transparent smoked automotive glass greenhouse + flush beveled roof cap + point-to-point A/B/C pillars!
+    if (cabinGeo) {
+      const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
+      cabinMesh.renderOrder = 2;
+      bodyGroup.add(cabinMesh);
 
     const halfL = len * 0.5;
     const isLow = v.kind === 'neon_coupe' || v.kind === 'exotic_hyper';
@@ -927,9 +954,7 @@ export function buildSculptedVehicle(
   }
 
   // Police white side doors, heavy push-bar bumper & glowing HDR red/blue lightbar
-  let redBarMat: THREE.MeshBasicMaterial | undefined;
-  let blueBarMat: THREE.MeshBasicMaterial | undefined;
-  if (v.kind === 'cruiser_pd') {
+  if (v.kind === 'cruiser_pd' && redBarMat && blueBarMat) {
     const doorStripe = new THREE.Mesh(
       new THREE.BoxGeometry(len * 0.44, 5.2, wid * 0.94),
       new THREE.MeshPhysicalMaterial({ color: '#f8fafc', clearcoat: 0.9, roughness: 0.25 }),
@@ -944,8 +969,6 @@ export function buildSculptedVehicle(
     ramBar.position.set(len / 2 + 2.1, 3.8, 0);
     bodyGroup.add(ramBar);
 
-    redBarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff1e56').multiplyScalar(2.2) });
-    blueBarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#00c8ff').multiplyScalar(2.2) });
     const barFrame = new THREE.Mesh(
       new THREE.BoxGeometry(4.5, 1.4, 16),
       new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.8 }),
@@ -959,10 +982,6 @@ export function buildSculptedVehicle(
   }
 
   // Tier 4 multi-element projector headlights (chrome bezel + LED beam + amber corner signal) & 3-segment taillights
-  const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fffef2').multiplyScalar(1.9) });
-  const amberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#f59e0b').multiplyScalar(1.4) });
-  const reverseMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e2e8f0').multiplyScalar(1.25) });
-  const bezelMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.85, roughness: 0.2 });
   if (isBike) {
     const hl = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 8), headMat);
     hl.position.set(len * 0.42, 8.6, 0);
@@ -1007,7 +1026,6 @@ export function buildSculptedVehicle(
     }
   }
 
-  const tailRedMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#e11d48').multiplyScalar(1.85) });
   if (isBike) {
     const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.8, wid * 0.46), tailRedMat);
     tailBar.position.set(-len / 2 - 0.9, 8.6, 0);
@@ -1028,6 +1046,7 @@ export function buildSculptedVehicle(
       rev.position.set(-len / 2 - 0.92, 5.4, side * wid * 0.11);
       bodyGroup.add(brake, rev);
     }
+  }
   }
 
   // Soft contact shadow + neon underglow + ground headlight cone

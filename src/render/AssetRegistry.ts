@@ -54,12 +54,21 @@ export const CHARACTER_VARIANTS = [
 ] as const;
 
 export const HOUSE_VARIANTS = [
+  'house_wi_foursquare',
+  'house_wi_craftsman',
   'house_a',
+  'house_wi_colonial',
+  'house_wi_foursquare',
   'house_b',
+  'house_wi_craftsman',
   'house_c',
+  'house_wi_colonial',
   'house_d',
+  'house_wi_foursquare',
   'house_e',
+  'house_wi_craftsman',
   'house_f',
+  'house_wi_colonial',
   'house_g',
   'house_h',
   'house_i',
@@ -70,13 +79,17 @@ export const SKYSCRAPER_VARIANTS = ['sky_a', 'sky_b', 'sky_c', 'sky_d', 'sky_e']
 export const COMMERCIAL_VARIANTS = ['comm_a', 'comm_b', 'comm_c', 'comm_d', 'comm_g', 'comm_h'] as const;
 
 const ASSET_MANIFEST: Record<string, string> = {
-  // Vehicles
+  // Vehicles (Legacy Kenney + Blender 4.0 Mid-Poly Sculpted Hero Vehicles)
   veh_neon_coupe: '/models/vehicles/neon_coupe.glb',
   veh_cyber_muscle: '/models/vehicles/cyber_muscle.glb',
   veh_cruiser_pd: '/models/vehicles/cruiser_pd.glb',
   veh_city_cab: '/models/vehicles/city_cab.glb',
   veh_van_cargo: '/models/vehicles/van_cargo.glb',
   veh_suv_luxury: '/models/vehicles/suv_luxury.glb',
+  hero_neon_coupe: '/models/vehicles/hero_neon_coupe.glb',
+  hero_cyber_muscle: '/models/vehicles/hero_cyber_muscle.glb',
+  hero_suv_luxury: '/models/vehicles/hero_suv_luxury.glb',
+  hero_cruiser_pd: '/models/vehicles/hero_cruiser_pd.glb',
 
   // 12 Diverse Characters + Employee
   char_male_a: '/models/characters/male_a.glb',
@@ -93,7 +106,10 @@ const ASSET_MANIFEST: Record<string, string> = {
   char_female_f: '/models/characters/female_f.glb',
   char_employee: '/models/market/employee.glb',
 
-  // 10 Real Suburban Single-Family Homes
+  // Blender 4.0 Mid-Poly Wisconsin Homes + Suburban Single-Family Homes
+  house_wi_foursquare: '/models/houses/house_wi_foursquare.glb',
+  house_wi_craftsman: '/models/houses/house_wi_craftsman.glb',
+  house_wi_colonial: '/models/houses/house_wi_colonial.glb',
   house_a: '/models/houses/house_a.glb',
   house_b: '/models/houses/house_b.glb',
   house_c: '/models/houses/house_c.glb',
@@ -477,23 +493,131 @@ export class AssetRegistry {
             : 0;
     root.rotation.y = rotY;
 
+    const isWisconsinBlenderHouse = key.startsWith('house_wi_');
+    const wiSidingPalette = [
+      '#efe6d5', // heritage cream
+      '#b7c9b8', // Wisconsin sage
+      '#b6cadb', // Lake Winnebago slate blue
+      '#e9d2ad', // warm butter ochre
+      '#d8c3ab', // cedar sand
+      '#f4f5f7', // classic clapboard white
+      '#c7796d', // heritage barn red
+      '#d3d9e2', // cool dovegrey
+    ];
+    const wiTint = isWisconsinBlenderHouse
+      ? new THREE.Color(wiSidingPalette[Math.abs(variantIndex) % wiSidingPalette.length])
+      : null;
     const tintColor = tintHex ? new THREE.Color(tintHex) : null;
+
     cloned.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
-        if (tintColor && obj.material instanceof THREE.MeshStandardMaterial) {
-          const m = obj.material.clone();
-          m.color.lerp(tintColor, 0.34);
-          obj.material = m;
+        if (obj.material instanceof THREE.MeshStandardMaterial) {
+          if (isWisconsinBlenderHouse) {
+            const matName = (obj.material.name || '').toLowerCase();
+            if (matName.includes('house_siding') && wiTint) {
+              const m = obj.material.clone();
+              m.color.copy(wiTint);
+              obj.material = m;
+            } else if (matName.includes('house_window')) {
+              const m = obj.material.clone();
+              m.roughness = 0.1;
+              m.metalness = 0.22;
+              m.envMapIntensity = 1.85;
+              m.userData.wiHouseWindow = true;
+              obj.material = m;
+            }
+          } else {
+            if (tintColor) {
+              const m = obj.material.clone();
+              m.color.lerp(tintColor, 0.34);
+              obj.material = m;
+            }
+            // Lets CityNightLights light legacy palette house windows after dark.
+            obj.material.userData.houseWindows = true;
+          }
         }
-        // Lets CityNightLights light this house's windows (the light-blue glass swatches) after dark.
-        if (obj.material instanceof THREE.MeshStandardMaterial) obj.material.userData.houseWindows = true;
       }
     });
 
     root.add(cloned);
     return root;
+  }
+
+  /**
+   * Clones a Blender-sculpted mid-poly hero vehicle shell in native Oshkosh GTR coordinates
+   * (`+X` forward, `+Y` up, origin at `bodyGroup`) and binds live clearcoat paint, smoked glass,
+   * reactive headlight/brake/reverse lenses, and police siren materials directly onto its sub-meshes.
+   */
+  cloneHeroVehicleBody(
+    kind: VehicleKind,
+    mats: {
+      chassisMat: THREE.MeshPhysicalMaterial;
+      glassMat: THREE.MeshPhysicalMaterial;
+      headlightMat: THREE.MeshBasicMaterial;
+      brakeLightMat: THREE.MeshBasicMaterial;
+      reverseLightMat: THREE.MeshBasicMaterial;
+      amberMat: THREE.MeshBasicMaterial;
+      redBarMat?: THREE.MeshBasicMaterial;
+      blueBarMat?: THREE.MeshBasicMaterial;
+    },
+  ): THREE.Group | null {
+    const keyMap: Partial<Record<VehicleKind, string>> = {
+      neon_coupe: 'hero_neon_coupe',
+      exotic_hyper: 'hero_neon_coupe',
+      cyber_muscle: 'hero_cyber_muscle',
+      suv_luxury: 'hero_suv_luxury',
+      cruiser_pd: 'hero_cruiser_pd',
+    };
+    const key = keyMap[kind];
+    if (!key) return null;
+    const asset = this.cache.get(key);
+    if (!asset) return null;
+
+    const cloned = asset.scene.clone(true);
+    cloned.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const matName = ((obj.material as THREE.Material | undefined)?.name || obj.name || '').toLowerCase();
+      obj.castShadow = !matName.includes('glass');
+      obj.receiveShadow = true;
+
+      if (matName.includes('body_paint')) {
+        obj.material = mats.chassisMat;
+      } else if (matName.includes('glass_cabin')) {
+        obj.material = mats.glassMat;
+        obj.renderOrder = 2;
+      } else if (matName.includes('headlight_lens')) {
+        obj.material = mats.headlightMat;
+      } else if (matName.includes('taillight_lens')) {
+        obj.material = mats.brakeLightMat;
+      } else if (matName.includes('reverse_lens')) {
+        obj.material = mats.reverseLightMat;
+      } else if (matName.includes('amber_lens')) {
+        obj.material = mats.amberMat;
+      } else if (matName.includes('siren_red') && mats.redBarMat) {
+        obj.material = mats.redBarMat;
+      } else if (matName.includes('siren_blue') && mats.blueBarMat) {
+        obj.material = mats.blueBarMat;
+      } else if (obj.material instanceof THREE.MeshStandardMaterial) {
+        const cm = obj.material.clone();
+        if (matName.includes('body_secondary')) {
+          cm.roughness = 0.2;
+          cm.metalness = 0.35;
+          cm.envMapIntensity = 1.6;
+        } else if (matName.includes('trim_chrome')) {
+          cm.roughness = 0.14;
+          cm.metalness = 0.94;
+          cm.envMapIntensity = 2.0;
+        } else {
+          cm.roughness = 0.62;
+          cm.metalness = 0.22;
+        }
+        obj.material = cm;
+      }
+    });
+
+    return cloned;
   }
 
   /** Clones a real sculpted commercial skyscraper or mid-rise `.glb` fitted to its block footprint. */
