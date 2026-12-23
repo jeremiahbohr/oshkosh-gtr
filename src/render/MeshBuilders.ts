@@ -1485,12 +1485,44 @@ export function buildSculptedBuilding(
     const lotW = facing === 'east' || facing === 'west' ? b.h : b.w;
     const lotD = facing === 'east' || facing === 'west' ? b.w : b.h;
 
+    const isOshkoshResidential =
+      b.district === 'east_lakefront' || b.district === 'west_suburbs' || b.district === 'south_park';
+
+    // Deterministic per-lot seed & district-weighted wear (~15% overall: ~24% East Side, ~14% South Park, ~7% West Side)
+    const lotSeed =
+      (Math.imul(Math.round(b.x), 73856093) ^
+        Math.imul(Math.round(b.y), 19349663) ^
+        Math.imul(variantIndex + 1, 83492791)) >>>
+      0;
+    const wearHash = (Math.imul(lotSeed ^ 0x45d9f3b, 0x45d9f3b) >>> 0) / 4294967296;
+    const districtWearRate = isJonJonHouse
+      ? 0
+      : b.district === 'east_lakefront'
+        ? 0.24
+        : b.district === 'south_park'
+          ? 0.14
+          : b.district === 'west_suburbs'
+            ? 0.07
+            : 0.1;
+    const wearLevel =
+      wearHash < districtWearRate
+        ? 0.42 + 0.54 * ((districtWearRate - wearHash) / Math.max(0.01, districtWearRate))
+        : 0;
+    const isWornLot = wearLevel > 0;
+
+    const lawnColor = isJonJonHouse
+      ? '#7fc48a'
+      : isWornLot
+        ? wearLevel > 0.72
+          ? '#85865d'
+          : '#7b8d60'
+        : '#6ea878';
     const lawn = new THREE.Mesh(
       new THREE.PlaneGeometry(lotW + 24, lotD + 62),
       new THREE.MeshStandardMaterial({
-        color: isJonJonHouse ? '#7fc48a' : '#6ea878',
+        color: lawnColor,
         map: textures?.grassMap,
-        roughness: 0.92,
+        roughness: isWornLot ? 0.97 : 0.92,
       }),
     );
     lawn.rotation.x = -Math.PI / 2;
@@ -1499,8 +1531,8 @@ export function buildSculptedBuilding(
     lotGroup.add(lawn);
 
     const driveMat = new THREE.MeshStandardMaterial({
-      color: isJonJonHouse ? '#9a3412' : '#64748b',
-      roughness: 0.82,
+      color: isJonJonHouse ? '#9a3412' : isWornLot ? '#545a63' : '#64748b',
+      roughness: isWornLot ? 0.94 : 0.82,
     });
     const driveway = new THREE.Mesh(new THREE.PlaneGeometry(lotW * 0.34, 24), driveMat);
     driveway.rotation.x = -Math.PI / 2;
@@ -1511,8 +1543,8 @@ export function buildSculptedBuilding(
     lotGroup.add(driveway, walkway);
 
     const fenceMat = new THREE.MeshStandardMaterial({
-      color: isJonJonHouse ? '#e2e8f0' : '#927355',
-      roughness: 0.85,
+      color: isJonJonHouse ? '#e2e8f0' : isWornLot ? '#6f6a62' : '#927355',
+      roughness: isWornLot ? 0.96 : 0.85,
     });
     const backFence = new THREE.Mesh(new THREE.BoxGeometry(lotW + 20, 7.2, 1.8), fenceMat);
     backFence.position.set(0, 3.6, -(lotD / 2 + 34));
@@ -1520,6 +1552,30 @@ export function buildSculptedBuilding(
     sideFenceL.position.set(-(lotW / 2 + 10), 3.6, -(lotD / 2 + 17));
     const sideFenceR = sideFenceL.clone();
     sideFenceR.position.x = lotW / 2 + 10;
+    const driveCracks: THREE.Mesh[] = [];
+    if (isWornLot) {
+      // Subtle crooked weathered fence panel, cracked asphalt driveway patches & dry patchy lawn spots
+      backFence.rotation.z = (lotSeed % 2 === 0 ? 1 : -1) * (0.03 + wearLevel * 0.035);
+      const patchMat = new THREE.MeshStandardMaterial({ color: '#3b4047', roughness: 0.96 });
+      for (let pi = 0; pi < 2; pi++) {
+        const crack = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.8), patchMat);
+        crack.rotation.x = -Math.PI / 2;
+        crack.rotation.z = pi === 0 ? 0.14 : -0.18;
+        crack.position.set(lotW * 0.26, 0.34, lotD / 2 + 8 + pi * 9);
+        lotGroup.add(crack);
+        driveCracks.push(crack);
+      }
+      const dryGrassMat = new THREE.MeshStandardMaterial({ color: '#877f56', roughness: 0.98 });
+      const patch1 = new THREE.Mesh(new THREE.CircleGeometry(10, 10), dryGrassMat);
+      patch1.rotation.x = -Math.PI / 2;
+      patch1.scale.set(1.3, 0.8, 1);
+      patch1.position.set(-lotW * 0.28, 0.26, lotD / 2 + 6);
+      const patch2 = new THREE.Mesh(new THREE.CircleGeometry(7.5, 10), dryGrassMat);
+      patch2.rotation.x = -Math.PI / 2;
+      patch2.scale.set(1.1, 0.9, 1);
+      patch2.position.set(-lotW * 0.12, 0.26, lotD / 2 - 4);
+      lotGroup.add(patch1, patch2);
+    }
     lotGroup.add(backFence, sideFenceL, sideFenceR);
     group.add(lotGroup);
 
@@ -1664,25 +1720,58 @@ export function buildSculptedBuilding(
       return group;
     }
 
-    // Mix REAL Tier 3 CC0 `.glb` suburban homes (~75% with varied neighborhood paint tints)
-    // AND diverse bespoke Coastal Craftsman / Mediterranean homes (~25%) so Palm Heights looks genuinely rich & varied!
-    const useCustomStyle = (variantIndex + Math.round(b.x)) % 4 === 0;
+    // In Oshkosh residential neighborhoods, showcase all 4 authentic Blender Wisconsin homes
+    // (American Foursquare, Craftsman Bungalow, Midwest Colonial, and Mid-Century Brick Ranch)
+    // with rich independent siding/brick/roof/accent variation and East-weighted signs of wear.
+    // In San Bohr (Palm Heights), keep a mix of suburban `.glb` homes & bespoke Coastal Craftsman homes.
+    const useCustomStyle = !isOshkoshResidential && (variantIndex + Math.round(b.x)) % 4 === 0;
     const houseTints = ['#f8fafc', '#d9f99d', '#fed7aa', '#bae6fd', '#fde68a', '#fecdd3', '#cbd5e1', '#d8b4fe'];
-    const houseTint = houseTints[(variantIndex + Math.round(b.y)) % houseTints.length];
+    const houseTint = houseTints[(lotSeed >>> 3) % houseTints.length];
 
     if (!useCustomStyle) {
-      const glbHouse = assets?.cloneHouse(variantIndex, b.w, b.h, facing, houseTint);
+      const glbHouse = assets?.cloneHouse(variantIndex, lotW, lotD, facing, {
+        seed: lotSeed,
+        preferWisconsin: isOshkoshResidential,
+        wearLevel,
+        tintHex: houseTint,
+      });
       if (glbHouse) {
+        const gX = typeof glbHouse.userData.garageX === 'number' ? glbHouse.userData.garageX : null;
+        const gFrontZ =
+          typeof glbHouse.userData.garageFrontZ === 'number' ? glbHouse.userData.garageFrontZ : null;
+        const curbZ = lotD / 2 + 24;
+        if (gX !== null && gFrontZ !== null) {
+          const driveLen = Math.max(24, curbZ - gFrontZ + 4);
+          const driveW = Math.min(34, Math.max(24, lotW * 0.27));
+          driveway.geometry.dispose();
+          driveway.geometry = new THREE.PlaneGeometry(driveW, driveLen);
+          driveway.position.set(gX, 0.3, (curbZ + gFrontZ) * 0.5 - 1);
+          for (let ci = 0; ci < driveCracks.length; ci++) {
+            const c = driveCracks[ci];
+            c.scale.x = Math.min(1, (driveW * 0.62) / 14);
+            c.position.set(gX + (ci === 0 ? -1.5 : 1.5), 0.34, curbZ - 14 - ci * 14);
+          }
+        }
+        const walkX =
+          typeof glbHouse.userData.frontWalkX === 'number' ? glbHouse.userData.frontWalkX : null;
+        const porchZ =
+          typeof glbHouse.userData.frontPorchZ === 'number' ? glbHouse.userData.frontPorchZ : null;
+        if (walkX !== null && porchZ !== null) {
+          const walkLen = Math.max(18, curbZ - porchZ + 4);
+          walkway.geometry.dispose();
+          walkway.geometry = new THREE.PlaneGeometry(10, walkLen);
+          walkway.position.set(walkX, 0.3, (curbZ + porchZ) * 0.5 - 1);
+        }
         group.add(glbHouse);
         if (b.label) addLandmarkSign(group, b.label, b.neonAccent, 56, 86);
         return group;
       }
     }
 
-    // Bespoke Diverse Coastal Craftsman / Mediterranean Single-Family Home
+    // Bespoke Diverse Coastal Craftsman / Mediterranean Single-Family Home (calibrated to human/car scale, zero green roofs)
     const custom = new THREE.Group();
     custom.rotation.y = lotRotY;
-    const roofShingles = ['#9a3412', '#1e293b', '#365314', '#451a03', '#334155', '#7c2d12'];
+    const roofShingles = ['#474e59', '#585f6b', '#646b76', '#573930', '#5f3e34', '#4d5460'];
     const roofCol = roofShingles[(variantIndex + Math.round(b.x)) % roofShingles.length];
     const bodyMat = new THREE.MeshStandardMaterial({
       color: b.primaryColor,
@@ -1694,37 +1783,37 @@ export function buildSculptedBuilding(
     const roofMatHouse = new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.78 });
     const trimMatHouse = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.55 });
     const winMat = new THREE.MeshPhysicalMaterial({ color: '#0f172a', clearcoat: 0.9, roughness: 0.15 });
-    const bodyH = (variantIndex % 3 === 0 ? 25 : 17);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(lotW * 0.9, bodyH, lotD * 0.84), bodyMat);
+    const bodyH = variantIndex % 3 === 0 ? 58 : 36;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(lotW * 0.88, bodyH, lotD * 0.78), bodyMat);
     body.position.y = bodyH / 2;
     body.castShadow = true;
     body.receiveShadow = true;
 
     const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(Math.max(lotW, lotD) * 0.68, 12, 4),
+      new THREE.ConeGeometry(Math.max(lotW, lotD) * 0.64, 18, 4),
       roofMatHouse,
     );
     roof.rotation.y = Math.PI / 4;
-    roof.position.y = bodyH + 6;
+    roof.position.y = bodyH + 9;
     roof.castShadow = true;
 
-    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(lotW * 0.55, 1.8, 9), roofMatHouse);
-    porchRoof.position.set(0, 12.5, lotD * 0.42 + 3.5);
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(lotW * 0.52, 2.2, 10), roofMatHouse);
+    porchRoof.position.set(0, 24.5, lotD * 0.39 + 4.5);
     const frontDoor = new THREE.Mesh(
-      new THREE.BoxGeometry(6.5, 10, 1.4),
-      new THREE.MeshStandardMaterial({ color: roofCol === '#9a3412' ? '#3b2314' : '#7c2d12', roughness: 0.6 }),
+      new THREE.BoxGeometry(9.5, 21, 1.6),
+      new THREE.MeshStandardMaterial({ color: '#5f261b', roughness: 0.6 }),
     );
-    frontDoor.position.set(0, 5, lotD * 0.42);
+    frontDoor.position.set(0, 10.5, lotD * 0.39);
     for (const wx of [-lotW * 0.25, lotW * 0.25]) {
-      const wf = new THREE.Mesh(new THREE.BoxGeometry(7.2, 6.2, 1.2), trimMatHouse);
-      wf.position.set(wx, 9.5, lotD * 0.42);
-      const wp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 4.8, 1.45), winMat);
-      wp.position.set(wx, 9.5, lotD * 0.42);
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(11, 11.5, 1.4), trimMatHouse);
+      wf.position.set(wx, 17, lotD * 0.39);
+      const wp = new THREE.Mesh(new THREE.BoxGeometry(9.2, 9.6, 1.65), winMat);
+      wp.position.set(wx, 17, lotD * 0.39);
       custom.add(wf, wp);
     }
     custom.add(body, roof, porchRoof, frontDoor);
     group.add(custom);
-    if (b.label) addLandmarkSign(group, b.label, b.neonAccent, 46, 86);
+    if (b.label) addLandmarkSign(group, b.label, b.neonAccent, bodyH + 26, 86);
     return group;
   }
 

@@ -344,6 +344,28 @@ def add_porch_steps(prefix, x, y_front, z_deck, width, mats):
         )
 
 
+def apply_box_uvs(obj, scale=1.15):
+    """Assigns clean, distortion-free world-space box UVs based on face normals so weathering maps tile naturally."""
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    uv_layer = bm.loops.layers.uv.verify()
+    for face in bm.faces:
+        n = face.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop in face.loops:
+            co = loop.vert.co
+            if az >= ax and az >= ay:
+                u, v = co.x * scale, co.y * scale
+            elif ax >= ay:
+                u, v = co.y * scale, co.z * scale
+            else:
+                u, v = co.x * scale, co.z * scale
+            loop[uv_layer].uv = (u, v)
+    bm.to_mesh(mesh)
+    bm.free()
+
+
 def merge_by_material():
     """Merges all meshes sharing the same material so each house has only ~8-11 draw calls."""
     bpy.ops.object.select_all(action="SELECT")
@@ -365,6 +387,7 @@ def merge_by_material():
         if len(objs) <= 1:
             if objs:
                 objs[0].name = mat_name
+                apply_box_uvs(objs[0])
             continue
         bpy.ops.object.select_all(action="DESELECT")
         for o in objs:
@@ -372,6 +395,7 @@ def merge_by_material():
         bpy.context.view_layer.objects.active = objs[0]
         bpy.ops.object.join()
         objs[0].name = mat_name
+        apply_box_uvs(objs[0])
 
 
 def export_glb(filename):
@@ -663,8 +687,192 @@ def build_wisconsin_colonial():
     export_glb("house_wi_colonial.glb")
 
 
+def build_wisconsin_ranch(flat_roof=False):
+    """
+    Authentic 1950s-60s Oshkosh Mid-Century Brick Ranch with wide picture window,
+    planter box, recessed cedar entry alcove & full car-sized attached brick garage.
+    Supports both classic low-pitched hip roof and modernist overhanging flat roof.
+    """
+    clear_scene()
+    mats = make_house_palette(
+        siding_col=(0.68, 0.56, 0.43),  # Warm cedar vertical accent paneling inside entry alcove
+        roof_col=(0.24, 0.25, 0.28),    # Mid-century weathered charcoal-gray shingle / gravel roof
+        shutter_col=(0.14, 0.17, 0.21), # Crisp charcoal shutters & wrought-iron porch trellis
+        door_col=(0.16, 0.36, 0.38),    # Classic mid-century teal/spruce front door
+        brick_col=(0.60, 0.30, 0.23),   # Warm Wisconsin clay brick
+    )
+
+    found_h = 0.08
+    wall_h = 0.42
+    roof_z = found_h + wall_h  # 0.50 (calibrated to ~36-38 world units eave height!)
+
+    # 1. Three interlocking low-slung single-story wings forming a recessed front entry alcove:
+    #    - Left Living/Bedroom Wing (-X): x in [-0.74, -0.08], y in [-0.40, +0.44]
+    #    - Center Recessed Entry/Hall Wing: x in [-0.08, +0.24], y in [-0.24, +0.44]
+    #    - Right Attached Brick Garage (+X, aligns with driveway): x in [+0.24, +0.74], y in [-0.42, +0.40]
+    add_box("ranch_found_l", (-0.41, 0.02, found_h * 0.5), (0.68, 0.86, found_h), mats["house_stone"])
+    add_box("ranch_found_c", (0.08, 0.10, found_h * 0.5), (0.34, 0.70, found_h), mats["house_stone"])
+    add_box("ranch_found_g", (0.49, -0.01, found_h * 0.5), (0.52, 0.84, found_h), mats["house_stone"])
+
+    # Main brick volumes
+    add_box("ranch_body_l", (-0.41, 0.02, found_h + wall_h * 0.5), (0.66, 0.84, wall_h), mats["house_brick"], bevel=0.006)
+    add_box("ranch_body_c", (0.08, 0.10, found_h + wall_h * 0.5), (0.32, 0.68, wall_h), mats["house_brick"], bevel=0.006)
+    add_box("ranch_body_g", (0.49, -0.01, found_h + wall_h * 0.5), (0.50, 0.82, wall_h), mats["house_brick"], bevel=0.006)
+
+    # Limestone water-table ledge along foundation top
+    add_box("ranch_wt_l", (-0.41, 0.02, found_h + 0.008), (0.685, 0.865, 0.020), mats["house_stone"])
+    add_box("ranch_wt_g", (0.49, -0.01, found_h + 0.008), (0.525, 0.845, 0.020), mats["house_stone"])
+
+    # Subtle horizontal brick course relief bands for crisp mid-century shadow lines
+    for bz in (found_h + 0.11, found_h + 0.23, found_h + 0.35):
+        add_box(f"ranch_band_l_{bz:.2f}", (-0.41, 0.02, bz), (0.672, 0.852, 0.014), mats["house_brick"])
+        add_box(f"ranch_band_g_{bz:.2f}", (0.49, -0.01, bz), (0.512, 0.832, 0.014), mats["house_brick"])
+
+    # Warm vertical cedar board-and-batten accent wall inside the recessed entry alcove
+    add_box("ranch_alcove_panel", (0.08, -0.242, found_h + wall_h * 0.5), (0.32, 0.018, wall_h - 0.01), mats["house_siding"])
+    for bx in (-0.06, -0.02, 0.02, 0.06, 0.10, 0.14, 0.18, 0.22):
+        add_box(f"ranch_batten_{bx:.2f}", (bx, -0.252, found_h + wall_h * 0.5), (0.010, 0.010, wall_h - 0.02), mats["house_siding"])
+
+    # 2. Recessed Concrete Entry Stoop, Front Steps, Mid-Century Porch Post & Calibrated Front Door
+    add_box("ranch_stoop", (0.08, -0.33, found_h * 0.52), (0.34, 0.19, found_h * 1.04), mats["house_stone"])
+    add_box("ranch_step_1", (0.08, -0.455, found_h * 0.33), (0.28, 0.072, found_h * 0.66), mats["house_stone"])
+    add_box("ranch_step_2", (0.08, -0.520, found_h * 0.16), (0.28, 0.068, found_h * 0.32), mats["house_stone"])
+
+    post_h = roof_z - found_h
+    if flat_roof:
+        # Sleek modernist twin steel entry columns
+        for px in (-0.055, -0.015):
+            add_box(f"ranch_post_{px:.3f}", (px, -0.395, found_h + post_h * 0.5), (0.016, 0.016, post_h), mats["house_shutter"])
+    else:
+        # Signature 1950s wrought-iron decorative porch corner trellis at alcove edge
+        for px in (-0.055, 0.005):
+            add_box(f"ranch_iron_v_{px:.3f}", (px, -0.395, found_h + post_h * 0.5), (0.012, 0.012, post_h), mats["house_shutter"])
+        for pz_i in range(4):
+            pz = found_h + 0.065 + pz_i * 0.095
+            add_box(f"ranch_iron_h_{pz_i}", (-0.025, -0.395, pz), (0.064, 0.010, 0.010), mats["house_shutter"])
+
+    # Calibrated human-scale front door (~24 world units tall!) + warm sconce
+    add_front_door("ranch_door", (0.09, -0.246, found_h + 0.165), 0.145, 0.315, mats)
+
+    # 3. Signature Wide Mid-Century Living Room Picture Window + Built-In Brick Planter Box
+    if flat_roof:
+        # Modernist tall living-room window wall + slim upper clerestory panes
+        add_window("ranch_pic", (-0.41, -0.40, found_h + 0.22), 0.48, 0.25, "-Y", mats, shutters=False, mullions=(2, 1))
+        add_window("ranch_clere", (-0.41, -0.40, found_h + 0.375), 0.48, 0.055, "-Y", mats, shutters=False, mullions=(3, 0))
+    else:
+        add_window("ranch_pic", (-0.41, -0.40, found_h + 0.225), 0.42, 0.22, "-Y", mats, shutters=True, mullions=(2, 0))
+    add_box("ranch_planter_body", (-0.41, -0.462, 0.062), (0.50, 0.125, 0.124), mats["house_brick"])
+    add_box("ranch_planter_cap", (-0.41, -0.462, 0.130), (0.525, 0.145, 0.018), mats["house_stone"])
+    add_box("ranch_planter_soil", (-0.41, -0.462, 0.124), (0.45, 0.085, 0.022), mats["house_porch"])
+
+    # 4. Full Car-Sized Attached Garage Overhead Door (+X driveway side) with Top Glass Lites
+    gar_cx = 0.49
+    gar_fy = -0.42
+    gar_w, gar_h = 0.38, 0.33
+    gar_cz = 0.012 + gar_h * 0.5
+    add_box("ranch_gar_frame_t", (gar_cx, gar_fy - 0.014, 0.012 + gar_h + 0.016), (gar_w + 0.06, 0.034, 0.032), mats["house_trim"])
+    add_box("ranch_gar_frame_l", (gar_cx - gar_w * 0.5 - 0.016, gar_fy - 0.014, gar_cz), (0.032, 0.034, gar_h + 0.01), mats["house_trim"])
+    add_box("ranch_gar_frame_r", (gar_cx + gar_w * 0.5 + 0.016, gar_fy - 0.014, gar_cz), (0.032, 0.034, gar_h + 0.01), mats["house_trim"])
+    add_box("ranch_gar_door", (gar_cx, gar_fy - 0.006, gar_cz), (gar_w, 0.022, gar_h), mats["house_trim"])
+    for gz in (0.09, 0.17, 0.25):
+        add_box(f"ranch_gar_rail_{gz:.2f}", (gar_cx, gar_fy - 0.018, gz), (gar_w - 0.018, 0.008, 0.011), mats["house_stone"])
+    for gi in range(4):
+        gx = gar_cx - gar_w * 0.36 + gi * (gar_w * 0.24)
+        add_box(f"ranch_gar_lite_{gi}", (gx, gar_fy - 0.019, 0.302), (0.068, 0.008, 0.048), mats["house_window"])
+    # Exterior garage coach sconce
+    add_box("ranch_gar_sconce_m", (gar_cx - gar_w * 0.5 - 0.044, gar_fy - 0.018, 0.305), (0.028, 0.030, 0.048), mats["house_shutter"])
+    add_box("ranch_gar_sconce_g", (gar_cx - gar_w * 0.5 - 0.044, gar_fy - 0.034, 0.298), (0.022, 0.022, 0.038), mats["house_lantern"])
+
+    # 5. Roof: Either Classic Low-Pitched Hip Roof OR Modernist Overhanging Flat Roof
+    if flat_roof:
+        # Deep mid-century flat overhanging fascia slab + recessed tar/gravel roof deck + exposed timber beams
+        add_box("ranch_flat_fascia", (0.0, 0.01, roof_z + 0.042), (1.68, 1.08, 0.084), mats["house_trim"])
+        add_box("ranch_flat_coping", (0.0, 0.01, roof_z + 0.088), (1.70, 1.10, 0.016), mats["house_shutter"])
+        add_box("ranch_flat_deck", (0.0, 0.01, roof_z + 0.092), (1.62, 1.02, 0.018), mats["house_roof"])
+        # Exposed architectural mid-century beams beneath front & rear overhangs
+        for bi in range(7):
+            bx = -0.66 + bi * 0.22
+            add_box(f"ranch_beam_{bi}", (bx, 0.01, roof_z - 0.006), (0.028, 1.06, 0.024), mats["house_porch"])
+        # Broad flat-topped brick fireplace chimney rising cleanly above the flat roof
+        add_box("ranch_chimney", (-0.18, 0.10, roof_z + 0.115), (0.25, 0.15, 0.24), mats["house_brick"])
+        add_box("ranch_chimney_cap", (-0.18, 0.10, roof_z + 0.242), (0.29, 0.19, 0.026), mats["house_stone"])
+    else:
+        add_box("ranch_soffit", (0.0, 0.01, roof_z + 0.016), (1.64, 1.02, 0.032), mats["house_trim"])
+        add_hip_roof("ranch_roof", (0.0, 0.01, roof_z + 0.030), 1.66, 1.04, 0.22, 0.68, mats["house_roof"])
+        add_box("ranch_chimney", (-0.18, 0.12, roof_z + 0.17), (0.24, 0.15, 0.34), mats["house_brick"])
+        add_box("ranch_chimney_cap", (-0.18, 0.12, roof_z + 0.348), (0.28, 0.19, 0.026), mats["house_stone"])
+
+    # 6. High Horizontal Mid-Century Bedroom & Rear Slider Windows
+    high_z = found_h + 0.265
+    add_window("ranch_sl1", (-0.74, -0.14, high_z), 0.23, 0.14, "-X", mats, shutters=False, mullions=(1, 0))
+    add_window("ranch_sl2", (-0.74, 0.22, high_z), 0.23, 0.14, "-X", mats, shutters=False, mullions=(1, 0))
+    add_window("ranch_sr1", (0.74, 0.05, high_z + 0.01), 0.21, 0.12, "+X", mats, shutters=False, mullions=(1, 0))
+    add_window("ranch_b1", (-0.42, 0.44, found_h + 0.22), 0.32, 0.18, "+Y", mats, shutters=False, mullions=(2, 0))
+    add_window("ranch_b2", (0.06, 0.44, high_z), 0.24, 0.14, "+Y", mats, shutters=False, mullions=(1, 0))
+
+    export_glb("house_wi_ranch_flat.glb" if flat_roof else "house_wi_ranch.glb")
+
+
+def build_detached_garage():
+    """Classic Midwest detached 1.5-car residential garage matching parent house siding, roof, trim & wear."""
+    clear_scene()
+    mats = make_house_palette(
+        siding_col=(0.90, 0.87, 0.80),
+        roof_col=(0.20, 0.23, 0.28),
+        shutter_col=(0.15, 0.18, 0.22),
+        door_col=(0.35, 0.18, 0.14),
+    )
+
+    w, d = 0.56, 0.72
+    found_h = 0.045
+    wall_h = 0.365
+    roof_z = found_h + wall_h  # 0.41
+
+    # Concrete slab & foundation curb
+    add_box("gar_slab", (0.0, 0.0, found_h * 0.5), (w + 0.03, d + 0.04, found_h), mats["house_stone"])
+    # Main clapboard garage walls + corner trim boards
+    add_box("gar_body", (0.0, 0.0, found_h + wall_h * 0.5), (w, d, wall_h), mats["house_siding"], bevel=0.005)
+    add_clapboard_bands("gar", (0.0, 0.0), found_h, roof_z, w, d, mats["house_siding"], step=0.075)
+    for cx in (-w * 0.5, w * 0.5):
+        for cy in (-d * 0.5, d * 0.5):
+            add_box(f"gar_corner_{cx:.2f}_{cy:.2f}", (cx, cy, found_h + wall_h * 0.5), (0.028, 0.028, wall_h), mats["house_trim"])
+
+    # Overhanging gable roof (front-facing gable ridge along Y)
+    add_box("gar_eave", (0.0, 0.0, roof_z + 0.012), (w + 0.09, d + 0.10, 0.024), mats["house_trim"])
+    add_gable_roof("gar_roof", (0.0, 0.0, roof_z + 0.022), w + 0.11, d + 0.12, 0.185, True, mats["house_roof"], mats["house_trim"])
+
+    # Front overhead paneled garage door (-Y face -> +Z toward driveway)
+    fy = -d * 0.5
+    dw, dh = 0.42, 0.315
+    dcz = 0.012 + dh * 0.5
+    add_box("gar_df_t", (0.0, fy - 0.014, 0.012 + dh + 0.015), (dw + 0.055, 0.030, 0.028), mats["house_trim"])
+    add_box("gar_df_l", (-dw * 0.5 - 0.014, fy - 0.014, dcz), (0.028, 0.030, dh + 0.01), mats["house_trim"])
+    add_box("gar_df_r", (dw * 0.5 + 0.014, fy - 0.014, dcz), (0.028, 0.030, dh + 0.01), mats["house_trim"])
+    add_box("gar_door_panel", (0.0, fy - 0.006, dcz), (dw, 0.020, dh), mats["house_trim"])
+    for gz in (0.085, 0.160, 0.235):
+        add_box(f"gar_rail_{gz:.2f}", (0.0, fy - 0.017, gz), (dw - 0.016, 0.008, 0.010), mats["house_stone"])
+    for gi in range(4):
+        gx = -dw * 0.36 + gi * (dw * 0.24)
+        add_box(f"gar_lite_{gi}", (gx, fy - 0.018, 0.285), (0.072, 0.008, 0.044), mats["house_window"])
+    # Coach light right beside the garage door
+    add_box("gar_sconce_m", (-dw * 0.5 - 0.042, fy - 0.018, 0.295), (0.024, 0.026, 0.042), mats["house_shutter"])
+    add_box("gar_sconce_g", (-dw * 0.5 - 0.042, fy - 0.032, 0.288), (0.020, 0.020, 0.034), mats["house_lantern"])
+
+    # Side yard walk-in service door & workshop window (-X face toward house)
+    add_box("gar_side_door", (-w * 0.5 - 0.010, -0.10, found_h + 0.145), (0.022, 0.135, 0.275), mats["house_door"])
+    add_box("gar_side_df", (-w * 0.5 - 0.014, -0.10, found_h + 0.295), (0.028, 0.175, 0.024), mats["house_trim"])
+    add_window("gar_side_win", (-w * 0.5, 0.16, found_h + 0.21), 0.15, 0.13, "-X", mats, shutters=False, mullions=(1, 1))
+
+    export_glb("garage_wi_detached.glb")
+
+
 if __name__ == "__main__":
     build_wisconsin_foursquare()
     build_wisconsin_craftsman()
     build_wisconsin_colonial()
-    print("All 3 mid-poly Wisconsin homes generated successfully!")
+    build_wisconsin_ranch(flat_roof=False)
+    build_wisconsin_ranch(flat_roof=True)
+    build_detached_garage()
+    print("All Wisconsin homes + flat/pitched ranches + detached garage generated successfully!")
+
+
