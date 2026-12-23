@@ -4356,7 +4356,7 @@ export class WorldSimulation {
         indoorBaseY: DEBS_TAVERN_INTERIOR.waiterHomeSpot.y,
       });
 
-      // Half-full tavern patrons with gallon pitchers across barstools, booths/high-tops, and corner pool table
+      // Lively compact tavern regulars with gallon pitchers across barstools, back-to-back booths, high-tops & pool table
       const tavernPatrons: Array<{
         x: number;
         y: number;
@@ -4366,21 +4366,24 @@ export class WorldSimulation {
         color: string;
         accent: string;
       }> = [
-        // 4 regulars on barstools around the separate NW bar
-        { x: -2544, y: 7352.5, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#14532d', accent: '#facc15' },
-        { x: -2514, y: 7352.5, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#7c2d12', accent: '#fde68a' },
-        { x: -2454, y: 7352.5, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#1e3a8a', accent: '#cbd5e1' },
-        { x: -2396, y: 7352.5, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#6e262b', accent: '#f8fafc' },
-        // 6 seated patrons across West booths (opposite bench) & East high-top seats (player spots remain free)
-        { x: -2572, y: 7434.5, angle: -Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#334155', accent: '#f59e0b' },
-        { x: -2572, y: 7524.5, angle: -Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#3f6212', accent: '#fef08a' },
-        { x: -2393.5, y: 7439, angle: Math.PI, behavior: 'debs_seated', hasPitcher: true, color: '#7f1d1d', accent: '#fbbf24' },
-        { x: -2273.5, y: 7439, angle: Math.PI, behavior: 'debs_seated', hasPitcher: true, color: '#0369a1', accent: '#e0f2fe' },
-        { x: -2273.5, y: 7517, angle: Math.PI, behavior: 'debs_seated', hasPitcher: true, color: '#4c1d95', accent: '#fde047' },
-        { x: -2207.5, y: 7517, angle: Math.PI, behavior: 'debs_seated', hasPitcher: true, color: '#065f46', accent: '#fde68a' },
-        // 2 buddies shooting pool in NE corner
-        { x: -2256, y: 7252, angle: Math.PI / 2, behavior: 'debs_pool', hasPitcher: false, color: '#166534', accent: '#facc15' },
-        { x: -2256, y: 7336, angle: -Math.PI / 2, behavior: 'debs_pool', hasPitcher: true, color: '#1e293b', accent: '#fb923c' },
+        // 4 regulars shoulder-to-shoulder on barstools at the cozy NW bar
+        { x: -2524, y: 7353, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#14532d', accent: '#facc15' },
+        { x: -2500, y: 7353, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#7c2d12', accent: '#fde68a' },
+        { x: -2452, y: 7353, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#1e3a8a', accent: '#cbd5e1' },
+        { x: -2404, y: 7353, angle: -Math.PI / 2, behavior: 'debs_bar', hasPitcher: true, color: '#6e262b', accent: '#f8fafc' },
+        // 5 regulars tucked into the back-to-back West & East booths (player side stays open in every booth!)
+        { x: -2524, y: 7418.5, angle: -Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#334155', accent: '#f59e0b' },
+        { x: -2524, y: 7435.5, angle: Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#3f6212', accent: '#fef08a' },
+        { x: -2524, y: 7502.5, angle: -Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#7f1d1d', accent: '#fbbf24' },
+        { x: -2276, y: 7418.5, angle: -Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#0369a1', accent: '#e0f2fe' },
+        { x: -2276, y: 7435.5, angle: Math.PI / 2, behavior: 'debs_seated', hasPitcher: true, color: '#4c1d95', accent: '#fde047' },
+        // 3 regulars at the central pub high-tops
+        { x: -2458, y: 7416, angle: 0, behavior: 'debs_seated', hasPitcher: true, color: '#065f46', accent: '#fde68a' },
+        { x: -2458, y: 7464, angle: 0, behavior: 'debs_seated', hasPitcher: true, color: '#9a3412', accent: '#fed7aa' },
+        { x: -2342, y: 7464, angle: Math.PI, behavior: 'debs_seated', hasPitcher: true, color: '#1e40af', accent: '#bfdbfe' },
+        // 2 buddies shooting pool in the NE corner alcove
+        { x: -2292, y: 7282, angle: Math.PI / 2, behavior: 'debs_pool', hasPitcher: false, color: '#166534', accent: '#facc15' },
+        { x: -2292, y: 7342, angle: -Math.PI / 2, behavior: 'debs_pool', hasPitcher: true, color: '#1e293b', accent: '#fb923c' },
       ];
       tavernPatrons.forEach((p, idx) => {
         this.state.npcs.push({
@@ -5104,7 +5107,7 @@ export class WorldSimulation {
       }
 
       let nearTable: (typeof tI.tableSpots)[number] | null = null;
-      let bestDist = 44;
+      let bestDist = 30;
       for (const tSpot of tI.tableSpots) {
         const d = dist(player.x, player.y, tSpot.trigger.x, tSpot.trigger.y);
         if (d < bestDist) {
@@ -5112,7 +5115,7 @@ export class WorldSimulation {
           nearTable = tSpot;
         }
       }
-      const nearBar = dist(player.x, player.y, tI.barOrderSpot.x, tI.barOrderSpot.y) < 48;
+      const nearBar = dist(player.x, player.y, tI.barOrderSpot.x, tI.barOrderSpot.y) < 40;
 
       if (nearTable) {
         this.state.interiorPrompt = `[E] Sit Down at ${nearTable.label} (Luke will take your order)`;
@@ -5632,13 +5635,17 @@ export class WorldSimulation {
 
       if (npc.isDebsWaiter) {
         const finalDest = shop.debsSeated && shop.debsWaiterPos ? shop.debsWaiterPos : I.waiterHomeSpot;
-        // Route cleanly around the separate NW bar counter corridor before crossing west toward booths
+        // Route cleanly out of the bar pass-through into the open front-bar corridor (z=7374) and down the aisles
         const dest =
-          finalDest.y > 7358 && npc.y < 7356
-            ? { x: I.waiterHomeSpot.x, y: 7364 }
-            : finalDest.y < 7356 && npc.y > 7356 && npc.x < -2360
-              ? { x: I.waiterHomeSpot.x, y: 7364 }
-              : finalDest;
+          finalDest.y > 7376 && npc.y < 7370
+            ? { x: I.waiterHomeSpot.x, y: 7374 }
+            : finalDest.y > 7390 && npc.y < 7384 && Math.abs(finalDest.x - npc.x) > 45
+              ? { x: finalDest.x, y: 7374 }
+              : finalDest.y < 7370 && npc.y > 7376 && Math.abs(I.waiterHomeSpot.x - npc.x) > 36
+                ? { x: npc.x, y: 7374 }
+                : finalDest.y < 7370 && npc.y > 7370 && Math.abs(I.waiterHomeSpot.x - npc.x) > 18
+                  ? { x: I.waiterHomeSpot.x, y: 7374 }
+                  : finalDest;
         const dx = dest.x - npc.x;
         const dy = dest.y - npc.y;
         const d = Math.hypot(dx, dy);

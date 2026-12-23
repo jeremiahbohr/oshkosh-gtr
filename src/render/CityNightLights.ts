@@ -156,8 +156,9 @@ export class CityNightLights {
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.flipY = mat.map!.flipY;
-      tex.magFilter = mat.map!.magFilter;
-      tex.minFilter = mat.map!.minFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
       this.houseEmissive = tex;
     }
     mat.emissiveMap = this.houseEmissive;

@@ -131,7 +131,72 @@ const ASSET_MANIFEST: Record<string, string> = {
 export class AssetRegistry {
   private readonly loader = new GLTFLoader();
   private readonly cache = new Map<string, LoadedAsset>();
+  private readonly sharedMaps = new Map<string, THREE.CanvasTexture>();
   private loaded = false;
+
+  /**
+   * Normalizes a glTF colormap texture into a single shared RGBA `CanvasTexture` per model folder.
+   * This avoids iOS Safari / Metal WebGL2 `ImageBitmap` + `NearestMipmapNearestFilter` texture
+   * upload/completeness quirks (which caused residential `.glb` houses to sample black) and
+   * deduplicates 10+ identical `colormap.png` GPU textures down to 1 per folder.
+   */
+  private getNormalizedPaletteMap(folder: string, srcTex: THREE.Texture): THREE.CanvasTexture {
+    const existing = this.sharedMaps.get(folder);
+    if (existing) return existing;
+
+    const img = srcTex.image as (CanvasImageSource & { width?: number; height?: number }) | undefined;
+    const w = img?.width || 512;
+    const h = img?.height || 512;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+
+    let hasNonBlack = false;
+    if (img && img.width && img.height) {
+      try {
+        ctx.drawImage(img, 0, 0, w, h);
+        // Sample the colorful bottom half of the palette atlas (v > 0.35) to verify decode succeeded
+        const sample = ctx.getImageData(0, Math.floor(h * 0.35), w, Math.max(1, Math.floor(h * 0.55))).data;
+        for (let i = 0; i < sample.length; i += 64) {
+          if (sample[i] > 4 || sample[i + 1] > 4 || sample[i + 2] > 4) {
+            hasNonBlack = true;
+            break;
+          }
+        }
+      } catch {
+        hasNonBlack = false;
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.needsUpdate = true;
+
+    // Fallback: if ImageBitmap decode ever returned blank pixels (e.g. WebKit edge case),
+    // reload the PNG via standard HTMLImageElement and repaint the shared CanvasTexture.
+    if (!hasNonBlack && typeof Image !== 'undefined') {
+      const fallbackUrl = assetUrl(`${folder}/Textures/colormap.png`);
+      const htmlImg = new Image();
+      htmlImg.crossOrigin = 'anonymous';
+      htmlImg.onload = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(htmlImg, 0, 0, canvas.width, canvas.height);
+        tex.needsUpdate = true;
+      };
+      htmlImg.src = fallbackUrl;
+    }
+
+    this.sharedMaps.set(folder, tex);
+    return tex;
+  }
 
   async preloadAll(onProgress?: (loaded: number, total: number) => void): Promise<void> {
     if (this.loaded) return;
@@ -141,6 +206,7 @@ export class AssetRegistry {
     await Promise.all(
       entries.map(async ([key, url]) => {
         const resolvedUrl = assetUrl(url);
+        const folder = url.slice(0, url.lastIndexOf('/'));
         try {
           const gltf: GLTF = await this.loader.loadAsync(resolvedUrl);
           const box = new THREE.Box3().setFromObject(gltf.scene);
@@ -153,6 +219,21 @@ export class AssetRegistry {
             if (obj instanceof THREE.Mesh) {
               obj.castShadow = true;
               obj.receiveShadow = true;
+              if (obj.geometry) {
+                obj.geometry.userData.sharedAsset = true;
+              }
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              for (const m of mats) {
+                if (m instanceof THREE.MeshStandardMaterial && m.map) {
+                  const prevMap = m.map;
+                  const normalized = this.getNormalizedPaletteMap(folder, prevMap);
+                  if (normalized !== prevMap) {
+                    m.map = normalized;
+                    m.needsUpdate = true;
+                    prevMap.dispose();
+                  }
+                }
+              }
             }
           });
 

@@ -3484,105 +3484,247 @@ export function buildDebsTavernInterior(textures?: CityTexturePack): THREE.Group
   const cx = I.centerX;
   const cz = I.centerY;
 
-  const woodFloorMat = new THREE.MeshStandardMaterial({
-    color: '#6b4d38',
+  // --- Rich Tactile Dive-Bar Materials ---
+  const woodFloorMat = new THREE.MeshPhysicalMaterial({
+    color: '#6b452c',
     map: textures?.woodPlankMap ?? textures?.boardwalkMap,
     bumpMap: textures?.woodPlankBump ?? textures?.boardwalkBump,
-    bumpScale: 0.45,
-    roughness: 0.56,
-    metalness: 0.06,
+    bumpScale: 0.42,
+    roughness: 0.42,
+    metalness: 0.05,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.36,
   });
   const darkWainscotMat = new THREE.MeshStandardMaterial({
-    color: '#4f311e',
+    color: '#472817',
     map: textures?.woodPlankMap,
-    roughness: 0.64,
+    bumpMap: textures?.woodPlankBump,
+    bumpScale: 0.35,
+    roughness: 0.58,
   });
   const upperWallMat = new THREE.MeshStandardMaterial({
-    color: '#3a2c24',
-    map: textures?.interiorWallMap,
-    roughness: 0.8,
+    color: '#3b241b',
+    map: textures?.brickMap ?? textures?.interiorWallMap,
+    normalMap: textures?.brickNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughness: 0.84,
   });
-  const darkCeilingMat = new THREE.MeshStandardMaterial({
-    color: '#1b1614',
-    roughness: 0.9,
+  const tinCeilingMat = new THREE.MeshStandardMaterial({
+    color: '#251a15',
+    metalness: 0.42,
+    roughness: 0.52,
     side: THREE.DoubleSide,
   });
   const mahoganyMat = new THREE.MeshPhysicalMaterial({
-    color: '#5a2e16',
+    color: '#4e2412',
     map: textures?.woodPlankMap,
     roughness: 0.24,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.2,
+    clearcoat: 0.68,
+    clearcoatRoughness: 0.18,
   });
   const oakTableMat = new THREE.MeshPhysicalMaterial({
-    color: '#c48f48',
+    color: '#b87b3b',
     map: textures?.woodPlankMap,
-    roughness: 0.28,
-    clearcoat: 0.55,
+    roughness: 0.22,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.14,
+  });
+  const oxbloodLeatherMat = new THREE.MeshPhysicalMaterial({
+    color: '#4c1418',
+    roughness: 0.34,
+    clearcoat: 0.46,
+    clearcoatRoughness: 0.28,
+  });
+  const oxbloodTuftMat = new THREE.MeshPhysicalMaterial({
+    color: '#5f1b20',
+    roughness: 0.32,
+    clearcoat: 0.5,
+    clearcoatRoughness: 0.24,
   });
   const darkLeatherMat = new THREE.MeshPhysicalMaterial({
-    color: '#1c1817',
+    color: '#261412',
     roughness: 0.36,
     clearcoat: 0.42,
   });
-  const darkVinylBoothMat = new THREE.MeshPhysicalMaterial({
-    color: '#271e1c',
-    roughness: 0.34,
-    clearcoat: 0.45,
-  });
   const chromeMat = new THREE.MeshStandardMaterial({ color: '#dbe4ef', metalness: 0.9, roughness: 0.16 });
-  const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#18181b', metalness: 0.72, roughness: 0.36 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: '#eab308', metalness: 0.84, roughness: 0.24 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: '#171516', metalness: 0.72, roughness: 0.36 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#d9a441', metalness: 0.88, roughness: 0.22 });
+  const copperShadeMat = new THREE.MeshPhysicalMaterial({
+    color: '#b45309',
+    metalness: 0.65,
+    roughness: 0.26,
+    clearcoat: 0.5,
+    side: THREE.DoubleSide,
+  });
+  const frostedDividerMat = new THREE.MeshPhysicalMaterial({
+    color: '#fde68a',
+    emissive: '#f59e0b',
+    emissiveIntensity: 0.12,
+    roughness: 0.22,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.36,
+  });
   const nightGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#060a14',
-    emissive: '#0c162b',
-    emissiveIntensity: 0.42,
+    color: '#070b14',
+    emissive: '#111c33',
+    emissiveIntensity: 0.48,
     roughness: 0.08,
-    metalness: 0.5,
+    metalness: 0.45,
     clearcoat: 1.0,
   });
   const beerAmberMat = new THREE.MeshPhysicalMaterial({
     color: '#d97706',
-    emissive: '#92400e',
-    emissiveIntensity: 0.18,
+    emissive: '#b45309',
+    emissiveIntensity: 0.24,
     transparent: true,
     opacity: 0.88,
-    roughness: 0.1,
-    clearcoat: 0.9,
+    roughness: 0.08,
+    clearcoat: 0.95,
   });
-  const foamMat = new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.4 });
+  const foamMat = new THREE.MeshStandardMaterial({ color: '#fef9c3', roughness: 0.42 });
+  const warmBulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffdf9e').multiplyScalar(1.35) });
+  const coasterMat = new THREE.MeshStandardMaterial({ color: '#e7d5b5', roughness: 0.9 });
+  const votiveGlassMat = new THREE.MeshPhysicalMaterial({
+    color: '#f59e0b',
+    emissive: '#ff8c00',
+    emissiveIntensity: 1.25,
+    roughness: 0.14,
+    transparent: true,
+    opacity: 0.86,
+  });
+  const candleFlames: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }> = [];
 
-  // Helper: 1-gallon bar beer pitcher on tables/bar
+  // Shared micro-geometries for tabletop life
+  const pitcherJugGeo = new THREE.CylinderGeometry(1.55, 1.38, 3.8, 12);
+  const pitcherFoamGeo = new THREE.CylinderGeometry(1.48, 1.52, 0.48, 12);
+  const pitcherHandleGeo = new THREE.TorusGeometry(0.92, 0.19, 6, 10, Math.PI);
+  const pintGeo = new THREE.CylinderGeometry(0.68, 0.52, 2.3, 10);
+  const pintFoamGeo = new THREE.CylinderGeometry(0.66, 0.68, 0.3, 10);
+  const coasterGeo = new THREE.CylinderGeometry(1.15, 1.15, 0.12, 10);
+  const votiveGeo = new THREE.CylinderGeometry(0.65, 0.55, 1.35, 8);
+  const flameGeo = new THREE.ConeGeometry(0.24, 0.65, 6);
+  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff3b0').multiplyScalar(1.6) });
+
   const addGallonPitcher = (px: number, py: number, pz: number): void => {
     const pGrp = new THREE.Group();
-    const jug = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.55, 4.2, 12), beerAmberMat);
-    jug.position.y = 2.1;
-    const foam = new THREE.Mesh(new THREE.CylinderGeometry(1.68, 1.72, 0.55, 12), foamMat);
-    foam.position.y = 4.32;
-    const handle = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.22, 6, 12, Math.PI), chromeMat);
+    const jug = new THREE.Mesh(pitcherJugGeo, beerAmberMat);
+    jug.position.y = 1.9;
+    const foam = new THREE.Mesh(pitcherFoamGeo, foamMat);
+    foam.position.y = 3.92;
+    const handle = new THREE.Mesh(pitcherHandleGeo, chromeMat);
     handle.rotation.z = -Math.PI / 2;
-    handle.position.set(1.75, 2.2, 0);
+    handle.position.set(1.55, 2.0, 0);
     pGrp.add(jug, foam, handle);
     pGrp.position.set(px, py, pz);
     group.add(pGrp);
   };
 
-  // 1. Dark Tavern Room Shell (oak plank floor, low nighttime wood ceiling, wainscoted dark walls)
+  const addPintAndCoaster = (px: number, py: number, pz: number): void => {
+    const coaster = new THREE.Mesh(coasterGeo, coasterMat);
+    coaster.position.set(px, py + 0.06, pz);
+    const pint = new THREE.Mesh(pintGeo, beerAmberMat);
+    pint.position.set(px, py + 1.25, pz);
+    const foam = new THREE.Mesh(pintFoamGeo, foamMat);
+    foam.position.set(px, py + 2.48, pz);
+    group.add(coaster, pint, foam);
+  };
+
+  const addVotiveCandle = (px: number, py: number, pz: number, phase: number): void => {
+    const cup = new THREE.Mesh(votiveGeo, votiveGlassMat);
+    cup.position.set(px, py + 0.68, pz);
+    const flame = new THREE.Mesh(flameGeo, flameMat);
+    flame.position.set(px, py + 1.55, pz);
+    group.add(cup, flame);
+    candleFlames.push({ mesh: flame, baseY: py + 1.55, phase });
+  };
+
+  const addCondimentCaddy = (cxPos: number, cyPos: number, czPos: number): void => {
+    const caddy = new THREE.Group();
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.75, 3.4), mahoganyMat);
+    const ketchup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.62, 2.4, 8),
+      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35 }),
+    );
+    ketchup.position.set(-1.0, 1.55, -0.5);
+    const mustard = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.62, 2.2, 8),
+      new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.35 }),
+    );
+    mustard.position.set(1.0, 1.45, -0.45);
+    const hotSauce = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 1.9, 6),
+      new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.25 }),
+    );
+    hotSauce.position.set(0, 1.3, -0.8);
+    const napkins = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 1.9, 1.05),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 }),
+    );
+    napkins.position.set(0, 1.25, 0.85);
+    caddy.add(tray, ketchup, mustard, hotSauce, napkins);
+    caddy.position.set(cxPos, cyPos, czPos);
+    group.add(caddy);
+  };
+
+  // 1. COMPACT TAVERN SHELL (304 × 270, low 40-unit timber-beamed & coffered tin ceiling!)
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), woodFloorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(cx, 0.06, cz);
   floor.receiveShadow = true;
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), darkCeilingMat);
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), tinCeilingMat);
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set(cx, h, cz);
   group.add(floor, ceil);
 
-  for (let bx = I.minX + 36; bx <= I.maxX - 36; bx += 72) {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(5, 3.2, d - 6), mahoganyMat);
-    beam.position.set(bx, h - 1.6, cz);
+  // Scuffed burgundy & brass welcome mat right inside the tavern front door
+  const welcomeMat = new THREE.Mesh(
+    new THREE.BoxGeometry(34, 0.3, 16),
+    new THREE.MeshStandardMaterial({ color: '#451217', roughness: 0.96 }),
+  );
+  welcomeMat.position.set(I.exitDoor.x, 0.2, I.maxY - 14);
+  const welcomeTrim = new THREE.Mesh(new THREE.BoxGeometry(35.4, 0.22, 17.4), brassMat);
+  welcomeTrim.position.set(I.exitDoor.x, 0.14, I.maxY - 14);
+  group.add(welcomeTrim, welcomeMat);
+
+  // Heavy dark timber rafters + transverse coffer ribs creating a snug low tavern ceiling
+  for (let bx = I.minX + 34; bx <= I.maxX - 34; bx += 59) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.0, d - 4), mahoganyMat);
+    beam.position.set(bx, h - 1.5, cz);
     group.add(beam);
   }
+  for (let bz = I.minY + 48; bz <= I.maxY - 48; bz += 68) {
+    const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 2.2, 3.4), mahoganyMat);
+    crossBeam.position.set(cx, h - 1.1, bz);
+    group.add(crossBeam);
+  }
 
+  // Slowly spinning vintage brass-and-mahogany ceiling fan in the heart of the pub!
+  const ceilingFan = new THREE.Group();
+  const fanRod = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 7.5, 8), brassMat);
+  fanRod.position.y = -3.75;
+  const fanHousing = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.2, 2.6, 12), brassMat);
+  fanHousing.position.y = -7.8;
+  const fanGlobe = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 8), warmBulbMat);
+  fanGlobe.position.y = -10.0;
+  const fanBlades = new THREE.Group();
+  fanBlades.position.y = -7.6;
+  for (let fb = 0; fb < 4; fb++) {
+    const bladePivot = new THREE.Group();
+    bladePivot.rotation.y = (fb * Math.PI) / 2;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 3.4), mahoganyMat);
+    blade.position.x = 10.5;
+    blade.rotation.x = 0.12;
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 1.4), brassMat);
+    bracket.position.x = 3.8;
+    bladePivot.add(blade, bracket);
+    fanBlades.add(bladePivot);
+  }
+  ceilingFan.add(fanRod, fanHousing, fanGlobe, fanBlades);
+  ceilingFan.position.set(cx, h - 0.5, 7432);
+  group.add(ceilingFan);
+
+  // Walls + ribbed mahogany wainscoting + crown molding
   const wallN = new THREE.Mesh(new THREE.BoxGeometry(w, h, 4), upperWallMat);
   wallN.position.set(cx, h / 2, I.minY + 1);
   const wallS = new THREE.Mesh(new THREE.BoxGeometry(w, h, 4), upperWallMat);
@@ -3593,30 +3735,32 @@ export function buildDebsTavernInterior(textures?: CityTexturePack): THREE.Group
   wallE.position.set(I.maxX - 1, h / 2, cz);
   group.add(wallN, wallS, wallW, wallE);
 
-  const wainN = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 18, 5.2), darkWainscotMat);
-  wainN.position.set(cx, 9, I.minY + 1.5);
-  const wainS = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 18, 5.2), darkWainscotMat);
-  wainS.position.set(cx, 9, I.maxY - 1.5);
-  const wainW = new THREE.Mesh(new THREE.BoxGeometry(5.2, 18, d - 4), darkWainscotMat);
-  wainW.position.set(I.minX + 1.5, 9, cz);
-  const wainE = new THREE.Mesh(new THREE.BoxGeometry(5.2, 18, d - 4), darkWainscotMat);
-  wainE.position.set(I.maxX - 1.5, 9, cz);
-  const railN = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 2.0, 6.2), mahoganyMat);
-  railN.position.set(cx, 18.6, I.minY + 1.8);
-  const railS = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 2.0, 6.2), mahoganyMat);
-  railS.position.set(cx, 18.6, I.maxY - 1.8);
-  const railW = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.0, d - 4), mahoganyMat);
-  railW.position.set(I.minX + 1.8, 18.6, cz);
-  const railE = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.0, d - 4), mahoganyMat);
-  railE.position.set(I.maxX - 1.8, 18.6, cz);
+  const wainH = 16;
+  const wainN = new THREE.Mesh(new THREE.BoxGeometry(w - 4, wainH, 4.8), darkWainscotMat);
+  wainN.position.set(cx, wainH / 2, I.minY + 1.4);
+  const wainS = new THREE.Mesh(new THREE.BoxGeometry(w - 4, wainH, 4.8), darkWainscotMat);
+  wainS.position.set(cx, wainH / 2, I.maxY - 1.4);
+  const wainW = new THREE.Mesh(new THREE.BoxGeometry(4.8, wainH, d - 4), darkWainscotMat);
+  wainW.position.set(I.minX + 1.4, wainH / 2, cz);
+  const wainE = new THREE.Mesh(new THREE.BoxGeometry(4.8, wainH, d - 4), darkWainscotMat);
+  wainE.position.set(I.maxX - 1.4, wainH / 2, cz);
+
+  const railN = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 1.8, 5.8), mahoganyMat);
+  railN.position.set(cx, wainH + 0.6, I.minY + 1.7);
+  const railS = new THREE.Mesh(new THREE.BoxGeometry(w - 4, 1.8, 5.8), mahoganyMat);
+  railS.position.set(cx, wainH + 0.6, I.maxY - 1.7);
+  const railW = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.8, d - 4), mahoganyMat);
+  railW.position.set(I.minX + 1.7, wainH + 0.6, cz);
+  const railE = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.8, d - 4), mahoganyMat);
+  railE.position.set(I.maxX - 1.7, wainH + 0.6, cz);
   group.add(wainN, wainS, wainW, wainE, railN, railS, railW, railE);
 
-  // Nighttime front/corner tavern windows + glowing Neon Beer Signs inside windows on West, South & East walls!
+  // Nighttime leaded tavern windows with glowing neon beer signs tucked into every wall!
   const rainbowTex = createRainbowBeerNeonTexture();
   const streetWinGlassMat = new THREE.MeshPhysicalMaterial({
-    color: '#0b1426',
+    color: '#091224',
     emissive: '#1e293b',
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.5,
     roughness: 0.08,
     metalness: 0.45,
     clearcoat: 1.0,
@@ -3630,305 +3774,426 @@ export function buildDebsTavernInterior(textures?: CityTexturePack): THREE.Group
     neonTex?: THREE.CanvasTexture,
   ): void => {
     const wg = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(ww + 6, 22, 3.2), mahoganyMat);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(ww, 18, 3.6), streetWinGlassMat);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(ww + 8, 2.2, 5.2), mahoganyMat);
-    sill.position.y = -11;
-    // Vertical muntin mullions + warm streetlamp amber reflection dots
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(ww + 5, 16, 2.8), mahoganyMat);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(ww, 13, 3.2), streetWinGlassMat);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(ww + 7, 1.8, 4.4), mahoganyMat);
+    sill.position.y = -8.2;
     for (const mx of [-ww * 0.25, 0, ww * 0.25]) {
-      const mull = new THREE.Mesh(new THREE.BoxGeometry(1.4, 18, 3.8), mahoganyMat);
+      const mull = new THREE.Mesh(new THREE.BoxGeometry(1.1, 13, 3.4), mahoganyMat);
       mull.position.x = mx;
       wg.add(mull);
     }
     if (neonTex) {
       const nSign = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.min(34, ww * 0.56), 14),
+        new THREE.PlaneGeometry(Math.min(30, ww * 0.58), 10.5),
         new THREE.MeshBasicMaterial({ map: neonTex }),
       );
-      nSign.position.z = 2.1;
+      nSign.position.z = 1.9;
       wg.add(nSign);
     }
     wg.add(frame, glass, sill);
-    wg.position.set(wx, 29, wz);
+    wg.position.set(wx, 25.5, wz);
     wg.rotation.y = rotY;
     group.add(wg);
   };
 
-  // West windows (Rainbow Neon Beer sign + Cold Beer)
-  addTavernNightWindow(I.minX + 3.2, 7456, Math.PI / 2, 114, rainbowTex);
-  addTavernNightWindow(I.minX + 3.2, 7280, Math.PI / 2, 56, createNeonSignTexture('COLD BEER', '#38bdf8'));
-  // South street windows flanking entrance door
-  addTavernNightWindow(-2514, I.maxY - 3.2, Math.PI, 82, createNeonSignTexture('SPARE TIME', '#f472b6'));
-  addTavernNightWindow(-2276, I.maxY - 3.2, Math.PI, 84, createNeonSignTexture('ON TAP', '#f59e0b'));
-  // East neighborhood window overlooking patio/lot
-  addTavernNightWindow(I.maxX - 3.2, 7496, -Math.PI / 2, 78, createNeonSignTexture('OLD FASHIONEDS', '#fbbf24'));
+  // West booth-wall windows (iconic Rainbow "COLD BEER" neon right over Booth 2!)
+  addTavernNightWindow(I.minX + 2.8, 7448, Math.PI / 2, 74, rainbowTex);
+  addTavernNightWindow(I.minX + 2.8, 7316, Math.PI / 2, 46, createNeonSignTexture('COLD BEER', '#38bdf8'));
+  // South street windows flanking the wood-and-glass front door
+  addTavernNightWindow(-2482, I.maxY - 2.8, Math.PI, 68, createNeonSignTexture('SPARE TIME', '#f472b6'));
+  addTavernNightWindow(-2318, I.maxY - 2.8, Math.PI, 68, createNeonSignTexture('ON TAP', '#f59e0b'));
+  // East window over Booth 5-6
+  addTavernNightWindow(I.maxX - 2.8, 7448, -Math.PI / 2, 68, createNeonSignTexture('OLD FASHIONEDS', '#fbbf24'));
 
-  // Tavern wooden street Exit Door (`I.exitDoor.x = -2400`, `I.maxY = 7580`)
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(34, 34, 4.4), mahoganyMat);
-  doorFrame.position.set(I.exitDoor.x, 17, I.maxY - 2.0);
-  const doorBody = new THREE.Mesh(new THREE.BoxGeometry(28, 30, 3.0), darkWainscotMat);
-  doorBody.position.set(I.exitDoor.x, 15, I.maxY - 1.8);
-  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(16, 12, 3.4), nightGlassMat);
-  doorGlass.position.set(I.exitDoor.x, 21, I.maxY - 1.6);
-  const exitSign = createDoubleFacedSign(createNeonSignTexture('EXIT TO STREET', '#22c55e'), 36, 9);
-  exitSign.position.set(I.exitDoor.x, 38, I.maxY - 4.2);
+  // Heavy mahogany Tavern Entrance / Exit Door (`-2400, 7535`)
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(30, 30, 4.2), mahoganyMat);
+  doorFrame.position.set(I.exitDoor.x, 15, I.maxY - 1.8);
+  const doorBody = new THREE.Mesh(new THREE.BoxGeometry(25, 27, 2.8), darkWainscotMat);
+  doorBody.position.set(I.exitDoor.x, 13.5, I.maxY - 1.6);
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(14, 10, 3.2), nightGlassMat);
+  doorGlass.position.set(I.exitDoor.x, 19.5, I.maxY - 1.5);
+  const exitSign = createDoubleFacedSign(createNeonSignTexture('EXIT TO STREET', '#22c55e'), 30, 7.2);
+  exitSign.position.set(I.exitDoor.x, 34, I.maxY - 4.0);
   group.add(doorFrame, doorBody, doorGlass, exitSign);
 
-  // 2. SEPARATE WRAP-AROUND TAVERN BAR (North-West quarter, matches Photo 1!)
-  // Matches Catalog obstacle { minX: -2568, maxX: -2368, minY: 7272, maxY: 7344 }
-  const barSkirtFront = new THREE.Mesh(new THREE.BoxGeometry(186, 17, 14), darkWainscotMat);
-  barSkirtFront.position.set(-2468, 8.5, 7334);
-  const barTopFront = new THREE.Mesh(new THREE.BoxGeometry(194, 2.4, 20), mahoganyMat);
-  barTopFront.position.set(-2468, 17.5, 7334);
-  const barSkirtEast = new THREE.Mesh(new THREE.BoxGeometry(14, 17, 66), darkWainscotMat);
-  barSkirtEast.position.set(-2378, 8.5, 7305);
-  const barTopEast = new THREE.Mesh(new THREE.BoxGeometry(20, 2.4, 72), mahoganyMat);
-  barTopEast.position.set(-2378, 17.5, 7305);
-  const barStep = new THREE.Mesh(new THREE.BoxGeometry(204, 1.4, 24), darkSteelMat);
-  barStep.position.set(-2468, 0.7, 7346);
-  const barRailFront = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 192, 8), brassMat);
-  barRailFront.rotation.z = Math.PI / 2;
-  barRailFront.position.set(-2468, 3.2, 7344);
-  group.add(barSkirtFront, barTopFront, barSkirtEast, barTopEast, barStep, barRailFront);
+  // 2. COZY NW WRAP-AROUND MAHOGANY BAR (`-2538..-2388, 7296..7348`)
+  const barSkirtFront = new THREE.Mesh(new THREE.BoxGeometry(142, 16.5, 13), darkWainscotMat);
+  barSkirtFront.position.set(-2463, 8.25, 7338);
+  const barTopFront = new THREE.Mesh(new THREE.BoxGeometry(150, 2.2, 18.5), mahoganyMat);
+  barTopFront.position.set(-2463, 17.2, 7338);
+  const barPaddedEdge = new THREE.Mesh(new THREE.BoxGeometry(150.5, 1.4, 2.2), oxbloodLeatherMat);
+  barPaddedEdge.position.set(-2463, 17.5, 7347.2);
 
-  // Draft beer tap tower, cash register & pitcher lineup on the bar top
-  const draftTower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 7.5, 10), chromeMat);
-  draftTower.position.set(-2485, 22.2, 7332);
-  const draftCross = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 10, 10), chromeMat);
+  const barSkirtEast = new THREE.Mesh(new THREE.BoxGeometry(13, 16.5, 48), darkWainscotMat);
+  barSkirtEast.position.set(-2396, 8.25, 7320);
+  const barTopEast = new THREE.Mesh(new THREE.BoxGeometry(18.5, 2.2, 54), mahoganyMat);
+  barTopEast.position.set(-2396, 17.2, 7320);
+
+  const barStep = new THREE.Mesh(new THREE.BoxGeometry(156, 1.3, 21), darkSteelMat);
+  barStep.position.set(-2463, 0.65, 7348);
+  const barRailFront = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 148, 8), brassMat);
+  barRailFront.rotation.z = Math.PI / 2;
+  barRailFront.position.set(-2463, 3.0, 7347);
+  group.add(barSkirtFront, barTopFront, barPaddedEdge, barSkirtEast, barTopEast, barStep, barRailFront);
+
+  // Draft beer tap tower (4 brass handles + glowing badges), vintage register, pickled eggs jar & pitchers!
+  const draftTower = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 7.0, 10), brassMat);
+  draftTower.position.set(-2476, 21.8, 7336);
+  const draftCross = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 11, 10), brassMat);
   draftCross.rotation.z = Math.PI / 2;
-  draftCross.position.set(-2485, 25.5, 7332);
+  draftCross.position.set(-2476, 24.8, 7336);
   group.add(draftTower, draftCross);
-  for (const tx of [-2488, -2485, -2482]) {
-    const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.25, 3.6, 6), brassMat);
-    tap.position.set(tx, 27.2, 7332);
+  for (const [ti, tx] of ([-2480, -2477.3, -2474.7, -2472] as const).entries()) {
+    const tap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.22, 3.4, 6),
+      ti % 2 === 0 ? oxbloodLeatherMat : brassMat,
+    );
+    tap.position.set(tx, 26.5, 7336);
     group.add(tap);
   }
-  const register = new THREE.Mesh(new THREE.BoxGeometry(8, 5.2, 7), darkSteelMat);
-  register.position.set(-2420, 20.5, 7332);
+  const register = new THREE.Mesh(new THREE.BoxGeometry(7.2, 4.8, 6.2), brassMat);
+  register.position.set(-2426, 20.4, 7336);
   group.add(register);
 
-  addGallonPitcher(-2520, 18.7, 7333);
-  addGallonPitcher(-2456, 18.7, 7334);
-  addGallonPitcher(-2378, 18.7, 7316);
+  // Iconic dive-bar jar of pickled eggs & bowl of pull-tabs on the bar!
+  const eggJar = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.25, 1.25, 3.0, 10),
+    new THREE.MeshPhysicalMaterial({ color: '#fef3c7', roughness: 0.14, transparent: true, opacity: 0.82 }),
+  );
+  eggJar.position.set(-2440, 19.8, 7336);
+  const pullTabBowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.1, 1.4, 1.6, 10),
+    new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.45 }),
+  );
+  pullTabBowl.position.set(-2406, 19.1, 7336);
+  group.add(eggJar, pullTabBowl);
 
-  // Stainless Double Beer Cooler behind bar w/ Green & Gold Packers "G" magnet crest (Photo 1!)
-  const beerFridge = new THREE.Mesh(new THREE.BoxGeometry(44, 34, 18), chromeMat);
-  beerFridge.position.set(-2520, 17, 7236);
-  const fridgeSplit = new THREE.Mesh(new THREE.BoxGeometry(0.8, 32, 0.8), darkSteelMat);
-  fridgeSplit.position.set(-2520, 17, 7245.2);
+  addGallonPitcher(-2514, 18.3, 7337);
+  addGallonPitcher(-2456, 18.3, 7338);
+  addGallonPitcher(-2396, 18.3, 7324);
+  addPintAndCoaster(-2500, 18.3, 7342);
+  addPintAndCoaster(-2412, 18.3, 7342);
+  addVotiveCandle(-2446, 18.3, 7341, 0.5);
+  addVotiveCandle(-2490, 18.3, 7341, 2.1);
+
+  // Backbar: Stainless Double Beer Cooler w/ Packers "G" magnet + Backlit 3-Tier Bottle Display & Bowling Trophies!
+  const beerFridge = new THREE.Mesh(new THREE.BoxGeometry(36, 28, 14), chromeMat);
+  beerFridge.position.set(-2520, 14, 7275);
+  const fridgeSplit = new THREE.Mesh(new THREE.BoxGeometry(0.7, 26, 0.7), darkSteelMat);
+  fridgeSplit.position.set(-2520, 14, 7282.2);
   const packersCrest = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 16),
+    new THREE.CircleGeometry(2.8, 16),
     new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.4 }),
   );
-  packersCrest.position.set(-2532, 26, 7245.5);
+  packersCrest.position.set(-2530, 22, 7282.4);
   const packersRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.1, 2.8, 16),
+    new THREE.RingGeometry(1.8, 2.45, 16),
     new THREE.MeshBasicMaterial({ color: '#facc15' }),
   );
-  packersRing.position.set(-2532, 26, 7245.7);
+  packersRing.position.set(-2530, 22, 7282.6);
   group.add(beerFridge, fridgeSplit, packersCrest, packersRing);
 
-  // Backbar walnut cabinetry, overhead liquor shelf, & glowing colorful bottles
-  const backbarWallCab = new THREE.Mesh(new THREE.BoxGeometry(108, 38, 14), mahoganyMat);
-  backbarWallCab.position.set(-2440, 19, 7232);
-  const upperShelf = new THREE.Mesh(new THREE.BoxGeometry(104, 12, 16), darkWainscotMat);
-  upperShelf.position.set(-2440, 34, 7235);
-  group.add(backbarWallCab, upperShelf);
+  const backbarWallCab = new THREE.Mesh(new THREE.BoxGeometry(92, 32, 12), mahoganyMat);
+  backbarWallCab.position.set(-2448, 16, 7274);
+  const backbarGlowStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(86, 11, 0.8),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff9d2e').multiplyScalar(0.95) }),
+  );
+  backbarGlowStrip.position.set(-2448, 20.5, 7280.2);
+  const backbarMirror = new THREE.Mesh(
+    new THREE.PlaneGeometry(82, 10),
+    new THREE.MeshBasicMaterial({ map: createPubMirrorTexture("DEB'S SPARE TIME", 'OSHKOSH • EST. 1978') }),
+  );
+  backbarMirror.position.set(-2448, 28.5, 7280.4);
+  group.add(backbarWallCab, backbarGlowStrip, backbarMirror);
 
-  const bottleColors = ['#b45309', '#15803d', '#b91c1c', '#f59e0b', '#0369a1'];
-  for (let i = 0; i < 12; i++) {
-    const bMat = new THREE.MeshPhysicalMaterial({
-      color: bottleColors[i % bottleColors.length],
-      roughness: 0.12,
-      clearcoat: 0.9,
-      emissive: bottleColors[i % bottleColors.length],
-      emissiveIntensity: 0.25,
-    });
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 4.8, 8), bMat);
-    bottle.position.set(-2482 + i * 7.6, 22.4, 7239);
-    group.add(bottle);
+  // 3 stepped rows of glowing jewel-toned liquor bottles!
+  const bottleColors = ['#d97706', '#15803d', '#b91c1c', '#f59e0b', '#0284c7', '#a855f7', '#fbbf24'];
+  const bottleGeo = new THREE.CylinderGeometry(0.72, 0.92, 3.8, 8);
+  for (let tier = 0; tier < 2; tier++) {
+    for (let i = 0; i < 12; i++) {
+      const col = bottleColors[(i + tier * 3) % bottleColors.length];
+      const bMat = new THREE.MeshPhysicalMaterial({
+        color: col,
+        roughness: 0.1,
+        clearcoat: 0.95,
+        emissive: col,
+        emissiveIntensity: 0.38,
+      });
+      const bottle = new THREE.Mesh(bottleGeo, bMat);
+      bottle.position.set(-2487 + i * 6.8 + tier * 1.6, 17.5 + tier * 3.0, 7281.2 - tier * 1.4);
+      group.add(bottle);
+    }
   }
 
-  // Upper bar soffit valance carrying a Twinkling String of Christmas Lights!
-  const barSoffit = new THREE.Mesh(new THREE.BoxGeometry(206, 4.5, 16), mahoganyMat);
-  barSoffit.position.set(-2468, 41, 7334);
-  const barSoffitEast = new THREE.Mesh(new THREE.BoxGeometry(16, 4.5, 108), mahoganyMat);
-  barSoffitEast.position.set(-2376, 41, 7282);
-  const cornerPost = new THREE.Mesh(new THREE.BoxGeometry(6.5, h, 6.5), mahoganyMat);
-  cornerPost.position.set(-2376, h / 2, 7334);
+  // Vintage Bowling Pins & Golden League Trophy Cup perched proudly atop the backbar!
+  const pinMat = new THREE.MeshPhysicalMaterial({ color: '#f8fafc', roughness: 0.22, clearcoat: 0.85 });
+  const pinStripeMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 });
+  for (const px of [-2482, -2476, -2418, -2412]) {
+    const pinBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.95, 3.8, 8), pinMat);
+    pinBody.position.set(px, 34.0, 7278);
+    const pinNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.45, 8), pinStripeMat);
+    pinNeck.position.set(px, 35.1, 7278);
+    const pinHead = new THREE.Mesh(new THREE.SphereGeometry(0.56, 8, 6), pinMat);
+    pinHead.position.set(px, 36.1, 7278);
+    group.add(pinBody, pinNeck, pinHead);
+  }
+  const trophyCup = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 0.7, 3.4, 10), brassMat);
+  trophyCup.position.set(-2448, 34.8, 7278);
+  const trophyBase = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.4, 2.6), mahoganyMat);
+  trophyBase.position.set(-2448, 32.7, 7278);
+  group.add(trophyBase, trophyCup);
+
+  // Bar Soffit Valance carrying Twinkling Christmas Lights & Vintage Wisconsin Beer Pennants!
+  const barSoffit = new THREE.Mesh(new THREE.BoxGeometry(156, 3.8, 12), mahoganyMat);
+  barSoffit.position.set(-2463, 32.5, 7338);
+  const barSoffitEast = new THREE.Mesh(new THREE.BoxGeometry(12, 3.8, 74), mahoganyMat);
+  barSoffitEast.position.set(-2395, 32.5, 7304);
+  const cornerPost = new THREE.Mesh(new THREE.BoxGeometry(5.2, h, 5.2), mahoganyMat);
+  cornerPost.position.set(-2395, h / 2, 7338);
   group.add(barSoffit, barSoffitEast, cornerPost);
 
-  const bulbGeo = new THREE.SphereGeometry(0.95, 7, 6);
-  const bulbColors = ['#ef4444', '#22c55e', '#3b82f6', '#facc15', '#ec4899'];
+  // Hanging vintage felt dive-bar pennants along the bar valance!
+  const pennantColors = ['#14532d', '#facc15', '#991b1b', '#1e3a8a', '#b45309'];
+  for (let p = 0; p < 10; p++) {
+    const pen = new THREE.Mesh(
+      new THREE.ConeGeometry(2.6, 5.8, 3),
+      new THREE.MeshStandardMaterial({ color: pennantColors[p % pennantColors.length], roughness: 0.85 }),
+    );
+    pen.rotation.x = Math.PI;
+    pen.position.set(-2530 + p * 14.5, 28.2, 7344.2);
+    group.add(pen);
+  }
+
+  // Twinkling multicolored Christmas lights wrapping the bar valance + warm Edison catenary ceiling strands!
+  const bulbGeo = new THREE.SphereGeometry(0.78, 7, 6);
+  const bulbColors = ['#ef4444', '#22c55e', '#38bdf8', '#facc15', '#ec4899', '#fb923c'];
   const christmasBulbs: THREE.MeshBasicMaterial[] = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 20; i++) {
     const col = bulbColors[i % bulbColors.length];
     const mat = new THREE.MeshBasicMaterial({ color: col });
     christmasBulbs.push(mat);
     const bulb = new THREE.Mesh(bulbGeo, mat);
-    const bx = -2566 + i * 8.4;
-    const droop = Math.sin((i % 4) * (Math.PI / 3)) * 2.2;
-    bulb.position.set(bx, 38.2 - droop, 7342.5);
+    const bx = -2538 + i * 7.6;
+    const droop = Math.sin((i % 4) * (Math.PI / 3)) * 1.6;
+    bulb.position.set(bx, 30.2 - droop, 7344.6);
     group.add(bulb);
   }
-  for (let j = 0; j < 10; j++) {
+  for (let j = 0; j < 8; j++) {
     const col = bulbColors[(j + 2) % bulbColors.length];
     const mat = new THREE.MeshBasicMaterial({ color: col });
     christmasBulbs.push(mat);
     const bulb = new THREE.Mesh(bulbGeo, mat);
-    bulb.position.set(-2367.5, 38.2 - Math.sin((j % 4) * (Math.PI / 3)) * 2.0, 7330 - j * 9.5);
+    bulb.position.set(-2388.4, 30.2 - Math.sin((j % 4) * (Math.PI / 3)) * 1.5, 7334 - j * 8.2);
     group.add(bulb);
   }
 
-  // Swivel black vinyl barstools lining the separate bar
+  // Warm overhead Edison fairy-bulb catenary strings crisscrossing the cozy tavern floor!
+  const edisonMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd584').multiplyScalar(1.4) });
+  const addCatenaryString = (x0: number, z0: number, x1: number, z1: number, count: number): void => {
+    for (let i = 1; i < count; i++) {
+      const t = i / count;
+      const sag = Math.sin(t * Math.PI) * 3.8;
+      const b = new THREE.Mesh(bulbGeo, edisonMat);
+      b.position.set(x0 + (x1 - x0) * t, h - 3.0 - sag, z0 + (z1 - z0) * t);
+      group.add(b);
+    }
+  };
+  addCatenaryString(I.minX + 12, 7376, I.maxX - 12, 7496, 13);
+  addCatenaryString(I.maxX - 12, 7376, I.minX + 12, 7496, 13);
+
+  // Swivel oxblood-leather barstools tightly lining the bar
   const addBarStool = (sx: number, sz: number, faceAngle: number): void => {
     const st = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 3.2, 1.0, 10), darkSteelMat);
-    base.position.y = 0.5;
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.85, 11.2, 10), darkSteelMat);
-    stem.position.y = 6.2;
-    const footRing = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.22, 6, 14), chromeMat);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.9, 0.9, 10), darkSteelMat);
+    base.position.y = 0.45;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 10.6, 10), darkSteelMat);
+    stem.position.y = 5.8;
+    const footRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.2, 6, 12), brassMat);
     footRing.rotation.x = Math.PI / 2;
-    footRing.position.y = 4.2;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.8, 6.8), darkLeatherMat);
-    seat.position.y = 12.2;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(6.6, 6.2, 1.4), darkLeatherMat);
-    back.position.set(0, 15.6, 2.7);
+    footRing.position.y = 3.9;
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.2, 1.7, 12), oxbloodLeatherMat);
+    seat.position.y = 11.6;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5.2, 1.25), darkLeatherMat);
+    back.position.set(0, 14.6, 2.4);
     st.add(base, stem, footRing, seat, back);
     st.position.set(sx, 0, sz);
     st.rotation.y = faceAngle;
     group.add(st);
   };
 
-  for (const sx of [-2544, -2514, -2486, -2454, -2424, -2396]) {
+  for (const sx of [-2524, -2500, -2476, -2452, -2428, -2404]) {
     addBarStool(sx, 7354, 0);
   }
-  addBarStool(-2358, 7324, Math.PI / 2);
-  addBarStool(-2358, 7292, Math.PI / 2);
+  addBarStool(-2380, 7310, Math.PI / 2);
+  addBarStool(-2380, 7332, Math.PI / 2);
 
-  // 3. CORNER POOL TABLE (North-East quarter at (-2256, 7294)) + Stained Glass Pendant Light
+  // 3. CORNER POOL TABLE ALCOVE (NE at -2292, 7312) + 3-Panel Stained-Glass Tiffany Billiards Lamp!
   const ptX = I.poolTableCenter.x;
   const ptZ = I.poolTableCenter.y;
-  const poolBase = new THREE.Mesh(new THREE.BoxGeometry(58, 10, 34), mahoganyMat);
-  poolBase.position.set(ptX, 9.5, ptZ);
+  const poolBase = new THREE.Mesh(new THREE.BoxGeometry(52, 9.2, 30), mahoganyMat);
+  poolBase.position.set(ptX, 9.0, ptZ);
   const poolFelt = new THREE.Mesh(
-    new THREE.BoxGeometry(50, 1.0, 26),
-    new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.92 }),
+    new THREE.BoxGeometry(45, 0.9, 23),
+    new THREE.MeshStandardMaterial({ color: '#157a3c', roughness: 0.92 }),
   );
-  poolFelt.position.set(ptX, 14.8, ptZ);
-  const poolBorder = new THREE.Mesh(new THREE.BoxGeometry(60, 2.0, 36), mahoganyMat);
-  poolBorder.position.set(ptX, 14.4, ptZ);
+  poolFelt.position.set(ptX, 14.2, ptZ);
+  const poolBorder = new THREE.Mesh(new THREE.BoxGeometry(54, 1.9, 32), mahoganyMat);
+  poolBorder.position.set(ptX, 13.8, ptZ);
   group.add(poolBase, poolBorder, poolFelt);
-  for (const lx of [-24, 24]) {
-    for (const lz of [-13, 13]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.5, 8, 8), mahoganyMat);
-      leg.position.set(ptX + lx, 4, ptZ + lz);
+  for (const lx of [-21, 21]) {
+    for (const lz of [-11, 11]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.35, 7.6, 8), mahoganyMat);
+      leg.position.set(ptX + lx, 3.8, ptZ + lz);
       group.add(leg);
     }
   }
   for (const [bx, bz, c] of [
-    [-12, 0, '#f8fafc'],
-    [10, -3, '#eab308'],
-    [12, 1, '#dc2626'],
-    [14, -1, '#090d16'],
-    [14, 3, '#2563eb'],
-    [16, -2, '#f97316'],
+    [-11, 0, '#f8fafc'],
+    [9, -2.6, '#eab308'],
+    [11, 0.9, '#dc2626'],
+    [13, -0.9, '#090d16'],
+    [13, 2.7, '#2563eb'],
+    [15, -1.8, '#f97316'],
   ] as const) {
     const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.85, 8, 8),
-      new THREE.MeshPhysicalMaterial({ color: c, clearcoat: 1.0, roughness: 0.1 }),
+      new THREE.SphereGeometry(0.78, 8, 8),
+      new THREE.MeshPhysicalMaterial({ color: c, clearcoat: 1.0, roughness: 0.08 }),
     );
-    ball.position.set(ptX + bx, 16.0, ptZ + bz);
+    ball.position.set(ptX + bx, 15.2, ptZ + bz);
     group.add(ball);
   }
-  const poolShade = new THREE.Mesh(
-    new THREE.ConeGeometry(16, 8, 12, 1, true),
-    new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.35, side: THREE.DoubleSide }),
-  );
-  poolShade.position.set(ptX, 37, ptZ);
-  const poolCord = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 14, 6), brassMat);
-  poolCord.position.set(ptX, 46, ptZ);
-  group.add(poolShade, poolCord);
-
-  // 4. DENSE DARK VINYL BOOTHS (West Wall, 7419 & 7509) & RAISED WOOD HIGH-TOP PUB TABLES (Photo 1!)
-  const addCondimentCaddy = (cxPos: number, cyPos: number, czPos: number): void => {
-    const caddy = new THREE.Group();
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 3.8), mahoganyMat);
-    const ketchup = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.65, 0.72, 2.8, 8),
-      new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35 }),
+  // 3-panel stained-glass emerald & amber billiards pendant bar hanging low over the pool felt!
+  const billiardBar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 34, 8), brassMat);
+  billiardBar.rotation.z = Math.PI / 2;
+  billiardBar.position.set(ptX, 31.5, ptZ);
+  group.add(billiardBar);
+  for (const ox of [-12, 0, 12]) {
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(5.6, 4.2, 8, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: ox === 0 ? '#b45309' : '#14532d',
+        emissive: ox === 0 ? '#f59e0b' : '#15803d',
+        emissiveIntensity: 0.45,
+        roughness: 0.25,
+        side: THREE.DoubleSide,
+      }),
     );
-    ketchup.position.set(-1.1, 1.8, -0.6);
-    const mustard = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.65, 0.72, 2.6, 8),
-      new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.35 }),
-    );
-    mustard.position.set(1.1, 1.7, -0.5);
-    const napkins = new THREE.Mesh(
-      new THREE.BoxGeometry(2.6, 2.2, 1.2),
-      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 }),
-    );
-    napkins.position.set(0, 1.4, 0.9);
-    caddy.add(tray, ketchup, mustard, napkins);
-    caddy.position.set(cxPos, cyPos, czPos);
-    group.add(caddy);
-  };
+    shade.position.set(ptX + ox, 29.2, ptZ);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), warmBulbMat);
+    bulb.position.set(ptX + ox, 28.0, ptZ);
+    group.add(shade, bulb);
+  }
+  for (const cxOff of [-10, 10]) {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 8.5, 6), brassMat);
+    chain.position.set(ptX + cxOff, 35.8, ptZ);
+    group.add(chain);
+  }
 
-  const addDarkBooth = (bx: number, bz: number): void => {
-    const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 4.4, 12, 10), darkSteelMat);
-    tableLeg.position.set(bx, 6, bz);
-    const tableTop = new THREE.Mesh(new THREE.BoxGeometry(44, 2.2, 18), oakTableMat);
-    tableTop.position.set(bx, 13.0, bz);
-    group.add(tableLeg, tableTop);
-    addGallonPitcher(bx - 6, 14.1, bz);
-    addCondimentCaddy(bx + 10, 14.1, bz);
+  // 4. CONTINUOUS BACK-TO-BACK COZY BOOTH BANKS (3 West + 3 East = 6 Booths, Zero Dead Inches!)
+  const boothZCenters = [7406, 7448, 7490] as const;
+  const dividerZs = [7385, 7427, 7469, 7511] as const;
 
-    // Warm overhead brass hanging shade lamp illuminating each booth table!
-    const lampCord = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 16, 6), brassMat);
-    lampCord.position.set(bx, 46, bz);
-    const lampShade = new THREE.Mesh(
-      new THREE.ConeGeometry(7.2, 4.8, 12, 1, true),
-      new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.3, side: THREE.DoubleSide }),
-    );
-    lampShade.position.set(bx, 37, bz);
-    const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 6), lanternMatOrWarmBulb);
-    lampBulb.position.set(bx, 35.6, bz);
-    group.add(lampCord, lampShade, lampBulb);
+  const buildBackToBackBoothBank = (bankX: number, wallSide: -1 | 1): void => {
+    const boothW = 42;
+    const aisleEdgeX = bankX - wallSide * (boothW * 0.5);
 
-    for (const dir of [-1, 1]) {
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(44, 8.8, 12), darkVinylBoothMat);
-      seat.position.set(bx, 4.4, bz + dir * 16.5);
-      const back = new THREE.Mesh(new THREE.BoxGeometry(44, 15.5, 4.2), darkVinylBoothMat);
-      back.position.set(bx, 12.2, bz + dir * 21.0);
-      group.add(seat, back);
+    // 4 continuous shared double-sided tufted mahogany divider walls (zero gaps between booths!)
+    for (const dz of dividerZs) {
+      // Main shared backrest core
+      const dividerCore = new THREE.Mesh(new THREE.BoxGeometry(boothW + 2, 16.5, 4.2), mahoganyMat);
+      dividerCore.position.set(bankX, 8.25, dz);
+      // Warm varnished mahogany top cap rail
+      const capRail = new THREE.Mesh(new THREE.BoxGeometry(boothW + 3.2, 1.5, 5.4), mahoganyMat);
+      capRail.position.set(bankX, 17.0, dz);
+      // Brass end finial post along the aisle edge
+      const brassPost = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.75, 22.5, 8), brassMat);
+      brassPost.position.set(aisleEdgeX, 11.25, dz);
+      const brassKnob = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), brassMat);
+      brassKnob.position.set(aisleEdgeX, 22.8, dz);
+      // Etched frosted-glass privacy screen rising between back-to-back booths!
+      const frostedPane = new THREE.Mesh(new THREE.BoxGeometry(boothW - 3, 5.2, 0.65), frostedDividerMat);
+      frostedPane.position.set(bankX, 20.2, dz);
+      const topBrassBar = new THREE.Mesh(new THREE.BoxGeometry(boothW + 1, 0.6, 1.0), brassMat);
+      topBrassBar.position.set(bankX, 22.9, dz);
+      group.add(dividerCore, capRail, brassPost, brassKnob, frostedPane, topBrassBar);
     }
-  };
-  const lanternMatOrWarmBulb = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-  addDarkBooth(-2571, 7419);
-  addDarkBooth(-2571, 7509);
 
-  // 6 High-Top Pub Tables on raised black wood footrest plinths + high stools + pitchers + caddies
-  const addHighTopSet = (tx: number, tz: number, hasPitcher = true): void => {
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(48, 2.2, 34), darkSteelMat);
-    plinth.position.set(tx, 1.1, tz);
-    const col = new THREE.Mesh(new THREE.BoxGeometry(4.2, 15.5, 4.2), oakTableMat);
-    col.position.set(tx, 9.8, tz);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(26, 2.2, 24), oakTableMat);
-    top.position.set(tx, 18.4, tz);
-    group.add(plinth, col, top);
-    if (hasPitcher) addGallonPitcher(tx + 2.5, 19.5, tz - 1.5);
-    addCondimentCaddy(tx - 4.5, 19.5, tz + 3.2);
-    addBarStool(tx - 18, tz, -Math.PI / 2);
-    addBarStool(tx + 18, tz, Math.PI / 2);
-  };
-  addHighTopSet(-2410, 7439, true);
-  addHighTopSet(-2410, 7517, true);
-  addHighTopSet(-2290, 7439, true);
-  addHighTopSet(-2224, 7439, false);
-  addHighTopSet(-2290, 7517, true);
-  addHighTopSet(-2224, 7517, true);
+    // 3 tightly nestled booths sharing those divider walls
+    boothZCenters.forEach((bz, idx) => {
+      // Cast-iron table pedestal + lacquered oak tabletop with brass edge trim
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 3.8, 11.6, 10), darkSteelMat);
+      ped.position.set(bankX, 5.8, bz);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(boothW, 2.0, 16), oakTableMat);
+      top.position.set(bankX, 12.6, bz);
+      const brassRim = new THREE.Mesh(new THREE.BoxGeometry(boothW + 0.6, 0.7, 16.5), brassMat);
+      brassRim.position.set(bankX, 12.6, bz);
+      group.add(ped, top, brassRim);
 
-  // 5. CLASSIC MTV WALL TVS ON EVERY WALL (North, South, East, West!)
+      // Rich tabletop life: gallon pitcher, pints, coasters, condiment caddy, flickering votive candle!
+      addGallonPitcher(bankX - wallSide * 5.5, 13.6, bz - 1.2);
+      addCondimentCaddy(bankX + wallSide * 13.5, 13.6, bz);
+      addPintAndCoaster(bankX - wallSide * 12, 13.6, bz + 4.4);
+      addVotiveCandle(bankX + wallSide * 2.5, 13.6, bz + 2.4, idx * 1.9 + (wallSide > 0 ? 3.1 : 0));
+
+      // Plush channel-tufted oxblood-leather benches flush against both shared divider backs!
+      for (const dir of [-1, 1]) {
+        const seatBase = new THREE.Mesh(new THREE.BoxGeometry(boothW, 5.2, 10.6), mahoganyMat);
+        seatBase.position.set(bankX, 2.6, bz + dir * 13.6);
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(boothW - 0.6, 3.0, 10.8), oxbloodLeatherMat);
+        cushion.position.set(bankX, 6.7, bz + dir * 13.5);
+        // 3 plush horizontal tufted backrest bolsters hugging the shared divider!
+        for (let r = 0; r < 3; r++) {
+          const bolster = new THREE.Mesh(new THREE.BoxGeometry(boothW - 0.8, 2.6, 2.4), oxbloodTuftMat);
+          bolster.position.set(bankX, 9.6 + r * 2.65, bz + dir * 18.2);
+          group.add(bolster);
+        }
+        group.add(seatBase, cushion);
+      }
+
+      // Low-hanging hammered copper pendant shade lamp directly over every booth!
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 13, 6), brassMat);
+      cord.position.set(bankX, 33.5, bz);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(6.2, 4.2, 12, 1, true), copperShadeMat);
+      shade.position.set(bankX, 26.8, bz);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.15, 8, 6), warmBulbMat);
+      bulb.position.set(bankX, 25.5, bz);
+      group.add(cord, shade, bulb);
+    });
+  };
+
+  buildBackToBackBoothBank(-2526, -1); // West wall: Booths 1, 2, 3
+  buildBackToBackBoothBank(-2274, 1); // East wall: Booths 4, 5, 6
+
+  // 5. FOUR COMPACT CENTRAL PUB HIGH-TOPS (maximizing the heart of the floor!)
+  const addHighTopSet = (tx: number, tz: number, hasPitcher: boolean, candlePhase: number): void => {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 5.8, 1.4, 10), darkSteelMat);
+    base.position.set(tx, 0.7, tz);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 16.0, 10), darkSteelMat);
+    col.position.set(tx, 9.2, tz);
+    const footRing = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.35, 6, 14), brassMat);
+    footRing.rotation.x = Math.PI / 2;
+    footRing.position.set(tx, 4.4, tz);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(22, 2.0, 20), oakTableMat);
+    top.position.set(tx, 17.8, tz);
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(22.6, 0.65, 20.6), brassMat);
+    rim.position.set(tx, 17.8, tz);
+    group.add(base, col, footRing, top, rim);
+
+    if (hasPitcher) addGallonPitcher(tx + 2.2, 18.8, tz - 1.5);
+    else addPintAndCoaster(tx + 2.5, 18.8, tz - 1.2);
+    addCondimentCaddy(tx - 4.4, 18.8, tz + 3.0);
+    addVotiveCandle(tx + 3.5, 18.8, tz + 3.5, candlePhase);
+    addBarStool(tx - 14.5, tz, -Math.PI / 2);
+    addBarStool(tx + 14.5, tz, Math.PI / 2);
+  };
+  addHighTopSet(-2444, 7416, true, 0.9);
+  addHighTopSet(-2444, 7464, true, 2.4);
+  addHighTopSet(-2356, 7416, false, 3.8);
+  addHighTopSet(-2356, 7464, true, 5.2);
+
+  // 6. CLASSIC MTV WALL TVS, PUB MIRRORS, DARTBOARD CABINET, JUKEBOX & POETIC WISCONSIN MEMORABILIA!
   const mtvPrimary = createClassicMtvCanvas();
   const mtvSecondary = createClassicMtvCanvas();
   const tvScreenMat1 = new THREE.MeshBasicMaterial({ map: mtvPrimary.texture });
@@ -3936,29 +4201,23 @@ export function buildDebsTavernInterior(textures?: CityTexturePack): THREE.Group
 
   const addWallTv = (x: number, y: number, z: number, rotY: number, useAlt: boolean): void => {
     const tvGrp = new THREE.Group();
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(28, 17, 2.4), darkSteelMat);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(22, 13.5, 2.2), darkSteelMat);
     const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(25, 14),
+      new THREE.PlaneGeometry(19.6, 11.2),
       useAlt ? tvScreenMat2 : tvScreenMat1,
     );
-    screen.position.z = 1.32;
+    screen.position.z = 1.2;
     tvGrp.add(chassis, screen);
     tvGrp.position.set(x, y, z);
     tvGrp.rotation.y = rotY;
+    tvGrp.rotation.x = 0.08;
     group.add(tvGrp);
   };
-  // North wall (over bar & pool area)
-  addWallTv(-2536, 40, I.minY + 4.4, 0, false);
-  addWallTv(-2320, 41, I.minY + 4.4, 0, true);
-  // East wall (over pool corner & east high-tops)
-  addWallTv(I.maxX - 4.4, 39, 7300, -Math.PI / 2, false);
-  addWallTv(I.maxX - 4.4, 39, 7434, -Math.PI / 2, true);
-  // West wall (above booths)
-  addWallTv(I.minX + 4.4, 41, 7388, Math.PI / 2, true);
-  // South wall (near entrance)
-  addWallTv(-2326, 39, I.maxY - 4.4, Math.PI, false);
+  addWallTv(-2506, 31, I.minY + 3.8, 0, false);
+  addWallTv(-2292, 31.5, I.minY + 3.8, 0, true);
+  addWallTv(I.maxX - 3.8, 30.5, 7312, -Math.PI / 2, false);
+  addWallTv(I.minX + 3.8, 31, 7376, Math.PI / 2, true);
 
-  // 6. WISCONSIN BEER PLAQUES, PUB MIRRORS, DARTBOARD CABINETS, JUKEBOX, NEONS & FRIDAY FISH FRY CHALKBOARD
   const addPlaque = (
     x: number,
     y: number,
@@ -3974,147 +4233,198 @@ export function buildDebsTavernInterior(textures?: CityTexturePack): THREE.Group
     const pMat = new THREE.MeshBasicMaterial({
       map: createWisconsinBeerPlaqueTexture(title, sub, bg, acc),
     });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 2, ph + 2, 1.4), mahoganyMat);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(pw + 1.8, ph + 1.8, 1.2), mahoganyMat);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), pMat);
-    face.position.z = 0.82;
+    face.position.z = 0.72;
     const pGrp = new THREE.Group();
     pGrp.add(frame, face);
     pGrp.position.set(x, y, z);
     pGrp.rotation.y = rotY;
     group.add(pGrp);
   };
-  addPlaque(I.minX + 4.4, 28, 7368, Math.PI / 2, 26, 19, 'CLASSIC AMBER', 'ON TAP IN GALLONS', '#7c2d12', '#fbbf24');
-  addPlaque(I.minX + 4.4, 28, 7544, Math.PI / 2, 24, 16, 'MILWAUKEE LAGER', 'COLD PITCHERS $10', '#1e3a8a', '#f8fafc');
-  addPlaque(-2458, 28, I.maxY - 4.4, Math.PI, 34, 20, 'FRIDAY FISH FRY', 'PERCH • WHITEFISH • COD', '#0f172a', '#22c55e');
+  addPlaque(I.minX + 3.8, 25, 7396, Math.PI / 2, 22, 14, 'CLASSIC AMBER', 'ON TAP IN GALLONS', '#7c2d12', '#fbbf24');
+  addPlaque(I.minX + 3.8, 25, 7500, Math.PI / 2, 22, 14, 'MILWAUKEE LAGER', 'COLD PITCHERS $10', '#1e3a8a', '#f8fafc');
+  addPlaque(I.maxX - 3.8, 25, 7500, -Math.PI / 2, 22, 14, 'FRIDAY FISH FRY', 'PERCH • WHITEFISH • COD', '#0f172a', '#22c55e');
+  addPlaque(-2448, 25, I.maxY - 3.8, Math.PI, 26, 13, 'WINNEBAGO FRESH', 'SERVED HOT SINCE 1978', '#14532d', '#facc15');
 
-  // Framed vintage etched pub mirrors filling wall stretches between signs & windows
+  // Curated vintage framed photo clusters tucked along booth walls so every inch tells a story
+  const photoColors = ['#d6c5a7', '#a89f91', '#8d7b68', '#c9b79c'];
+  const addPhotoCluster = (x: number, z: number, rotY: number): void => {
+    const cg = new THREE.Group();
+    const layout = [
+      [-6.5, 2.8, 6.2, 5.0],
+      [1.2, 3.2, 5.4, 6.6],
+      [7.4, 2.2, 5.0, 4.4],
+      [-4.2, -3.2, 5.6, 4.6],
+      [3.8, -3.4, 6.6, 4.8],
+    ] as const;
+    layout.forEach(([ox, oy, fw, fh], i) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(fw + 1.0, fh + 1.0, 0.7), mahoganyMat);
+      f.position.set(ox, oy, 0);
+      const img = new THREE.Mesh(
+        new THREE.PlaneGeometry(fw, fh),
+        new THREE.MeshStandardMaterial({ color: photoColors[i % photoColors.length], roughness: 0.75 }),
+      );
+      img.position.set(ox, oy, 0.42);
+      cg.add(f, img);
+    });
+    cg.position.set(x, 24.5, z);
+    cg.rotation.y = rotY;
+    group.add(cg);
+  };
+  addPhotoCluster(I.minX + 3.6, 7352, Math.PI / 2);
+  addPhotoCluster(I.maxX - 3.6, 7406, -Math.PI / 2);
+
+  // Etched brass-trimmed pub mirrors
   const addPubMirror = (x: number, y: number, z: number, rotY: number, title: string, sub: string): void => {
     const mTex = createPubMirrorTexture(title, sub);
     const mGrp = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(32, 24, 1.6), mahoganyMat);
-    const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(29.5, 21.5, 1.8), brassMat);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(28, 20), new THREE.MeshBasicMaterial({ map: mTex }));
-    glass.position.z = 0.96;
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(26, 18, 1.4), mahoganyMat);
+    const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(23.8, 15.8, 1.6), brassMat);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(22, 14.2), new THREE.MeshBasicMaterial({ map: mTex }));
+    glass.position.z = 0.88;
     mGrp.add(frame, brassTrim, glass);
     mGrp.position.set(x, y, z);
     mGrp.rotation.y = rotY;
     group.add(mGrp);
   };
-  addPubMirror(-2256, 30, I.minY + 4.4, 0, 'SPARE TIME', 'BOWLING LEAGUE EST. 1978');
-  addPubMirror(I.maxX - 4.4, 30, 7344, -Math.PI / 2, 'WISCONSIN AMBER', 'OSHKOSH BREWERS');
-  addPubMirror(-2218, 28, I.maxY - 4.4, Math.PI, 'NIGHTLY PITCHERS', "DEB'S CORNER TAVERN");
+  addPubMirror(-2292, 23, I.minY + 3.8, 0, 'SPARE TIME', 'BOWLING LEAGUE EST. 1978');
+  addPubMirror(-2356, 25, I.maxY - 3.8, Math.PI, 'NIGHTLY PITCHERS', "DEB'S CORNER TAVERN");
 
-  // Two open-door mahogany Dartboard Cabinets w/ tournament boards & overhead brass hood lights
+  // Open-door Mahogany Dartboard Cabinet on East wall beside Pool alcove + floor oche throw line!
   const dartTex = createDartboardTexture();
   const dartMat = new THREE.MeshBasicMaterial({ map: dartTex });
-  const addDartboardCabinet = (x: number, y: number, z: number, rotY: number): void => {
-    const dGrp = new THREE.Group();
-    const backBox = new THREE.Mesh(new THREE.BoxGeometry(22, 22, 2.2), darkWainscotMat);
-    const board = new THREE.Mesh(new THREE.CircleGeometry(8.8, 24), dartMat);
-    board.position.z = 1.24;
-    for (const dx of [-13.5, 13.5]) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(5.5, 22, 1.2), mahoganyMat);
-      door.position.set(dx, 0, 1.4);
-      const chalk = new THREE.Mesh(new THREE.BoxGeometry(4.2, 14, 0.4), darkSteelMat);
-      chalk.position.set(dx, 0, 2.1);
-      dGrp.add(door, chalk);
-    }
-    const hood = new THREE.Mesh(new THREE.BoxGeometry(10, 1.6, 4.2), brassMat);
-    hood.position.set(0, 12.2, 2.4);
-    const hoodGlow = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.5, 2.2), lanternMatOrWarmBulb);
-    hoodGlow.position.set(0, 11.2, 2.4);
-    dGrp.add(backBox, board, hood, hoodGlow);
-    dGrp.position.set(x, y, z);
-    dGrp.rotation.y = rotY;
-    group.add(dGrp);
-  };
-  addDartboardCabinet(I.maxX - 4.4, 29, 7386, -Math.PI / 2);
-  addDartboardCabinet(-2320, 28, I.minY + 4.4, 0);
+  const dGrp = new THREE.Group();
+  const backBox = new THREE.Mesh(new THREE.BoxGeometry(19, 19, 2.0), darkWainscotMat);
+  const board = new THREE.Mesh(new THREE.CircleGeometry(7.6, 24), dartMat);
+  board.position.z = 1.12;
+  for (const dx of [-11.5, 11.5]) {
+    const door = new THREE.Mesh(new THREE.BoxGeometry(4.8, 19, 1.0), mahoganyMat);
+    door.position.set(dx, 0, 1.2);
+    const chalk = new THREE.Mesh(new THREE.BoxGeometry(3.6, 12, 0.35), darkSteelMat);
+    chalk.position.set(dx, 0, 1.8);
+    dGrp.add(door, chalk);
+  }
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 3.8), brassMat);
+  hood.position.set(0, 10.6, 2.2);
+  const hoodGlow = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.45, 2.0), warmBulbMat);
+  hoodGlow.position.set(0, 9.7, 2.2);
+  dGrp.add(backBox, board, hood, hoodGlow);
+  dGrp.position.set(I.maxX - 3.8, 24.5, 7362);
+  dGrp.rotation.y = -Math.PI / 2;
+  group.add(dGrp);
 
-  // Additional Glowing Neon Beer Signs along upper North, East, West & South wall spaces
+  const ocheLine = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, 16), brassMat);
+  ocheLine.position.set(I.maxX - 46, 0.14, 7362);
+  group.add(ocheLine);
+
+  // Pool Cue Rack mounted on East wall beside the pool table
+  const cueRack = new THREE.Group();
+  const rackPlate = new THREE.Mesh(new THREE.BoxGeometry(18, 2.0, 1.2), mahoganyMat);
+  rackPlate.position.y = 20;
+  const rackBase = new THREE.Mesh(new THREE.BoxGeometry(18, 1.6, 2.2), mahoganyMat);
+  rackBase.position.y = 4;
+  cueRack.add(rackPlate, rackBase);
+  for (let c = -3; c <= 3; c++) {
+    const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.32, 17, 6), oakTableMat);
+    cue.position.set(c * 2.1, 12.5, 0.7);
+    cueRack.add(cue);
+  }
+  cueRack.position.set(I.maxX - 3.8, 5, 7286);
+  cueRack.rotation.y = -Math.PI / 2;
+  group.add(cueRack);
+
+  // Glowing Wurlitzer Retro Jukebox tucked flush on North wall (`-2352, 7277` matching obstacle)
+  const juke = new THREE.Group();
+  const jukeCab = new THREE.Mesh(new THREE.BoxGeometry(18, 24, 14), mahoganyMat);
+  jukeCab.position.y = 12;
+  const jukeArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(9, 9, 14.5, 16, 1, false, 0, Math.PI),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#ec4899').multiplyScalar(1.25) }),
+  );
+  jukeArch.rotation.z = Math.PI / 2;
+  jukeArch.rotation.y = Math.PI / 2;
+  jukeArch.position.y = 24;
+  const jukeInnerArch = new THREE.Mesh(
+    new THREE.CylinderGeometry(6.8, 6.8, 14.8, 14, 1, false, 0, Math.PI),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#f59e0b').multiplyScalar(1.2) }),
+  );
+  jukeInnerArch.rotation.z = Math.PI / 2;
+  jukeInnerArch.rotation.y = Math.PI / 2;
+  jukeInnerArch.position.y = 24;
+  const jukeGrill = new THREE.Mesh(
+    new THREE.BoxGeometry(12, 13, 1.0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color('#38bdf8').multiplyScalar(1.1) }),
+  );
+  jukeGrill.position.set(0, 13, 7.2);
+  const jukeRibs = new THREE.Mesh(new THREE.BoxGeometry(12.6, 1.0, 1.4), brassMat);
+  jukeRibs.position.set(0, 13, 7.4);
+  juke.add(jukeCab, jukeArch, jukeInnerArch, jukeGrill, jukeRibs);
+  juke.position.set(-2352, 0, 7277);
+  group.add(juke);
+
+  // Upper Wall Neon Accents (tucked neatly near timber ceiling)
   const addWallNeonSign = (x: number, y: number, z: number, rotY: number, label: string, color: string): void => {
-    const sign = createDoubleFacedSign(createNeonSignTexture(label, color), 34, 10);
+    const sign = createDoubleFacedSign(createNeonSignTexture(label, color), 28, 8);
     sign.position.set(x, y, z);
     sign.rotation.y = rotY;
     group.add(sign);
   };
-  addWallNeonSign(I.maxX - 4.4, 41, 7252, -Math.PI / 2, 'MILLER • PABST', '#ef4444');
-  addWallNeonSign(I.maxX - 4.4, 41, 7550, -Math.PI / 2, 'COLD GALLONS', '#38bdf8');
-  addWallNeonSign(-2586, 42, I.minY + 4.4, 0, 'BOWLING • POOL', '#facc15');
-  addWallNeonSign(-2212, 41, I.minY + 4.4, 0, 'DARTS • FISH FRY', '#22c55e');
+  addWallNeonSign(I.maxX - 3.8, 34, 7282, -Math.PI / 2, 'MILLER • PABST', '#ef4444');
+  addWallNeonSign(I.maxX - 3.8, 34, 7496, -Math.PI / 2, 'COLD GALLONS', '#38bdf8');
+  addWallNeonSign(-2532, 34, I.minY + 3.8, 0, 'BOWLING • POOL', '#facc15');
 
-  // Pool Cue Rack mounted on East wall beside the corner pool table + Bowling Pin Shelf over bar
-  const cueRack = new THREE.Group();
-  const rackPlate = new THREE.Mesh(new THREE.BoxGeometry(20, 2.2, 1.4), mahoganyMat);
-  rackPlate.position.y = 22;
-  const rackBase = new THREE.Mesh(new THREE.BoxGeometry(20, 1.8, 2.4), mahoganyMat);
-  rackBase.position.y = 4;
-  cueRack.add(rackPlate, rackBase);
-  for (let c = -3; c <= 3; c++) {
-    const cue = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 19, 6), oakTableMat);
-    cue.position.set(c * 2.4, 13.5, 0.8);
-    cueRack.add(cue);
-  }
-  cueRack.position.set(I.maxX - 4.4, 6, 7252);
-  cueRack.rotation.y = -Math.PI / 2;
-  group.add(cueRack);
-
-  // Retro Glowing Jukebox (`-2320, 7234` matching obstacle) against North wall beside waiter pass!
-  const juke = new THREE.Group();
-  const jukeCab = new THREE.Mesh(new THREE.BoxGeometry(20, 28, 16), mahoganyMat);
-  jukeCab.position.y = 14;
-  const jukeArch = new THREE.Mesh(
-    new THREE.CylinderGeometry(10, 10, 16.4, 16, 1, false, 0, Math.PI),
-    new THREE.MeshBasicMaterial({ color: '#ec4899' }),
-  );
-  jukeArch.rotation.z = Math.PI / 2;
-  jukeArch.rotation.y = Math.PI / 2;
-  jukeArch.position.y = 28;
-  const jukeGrill = new THREE.Mesh(
-    new THREE.BoxGeometry(14, 16, 1.2),
-    new THREE.MeshBasicMaterial({ color: '#38bdf8' }),
-  );
-  jukeGrill.position.set(0, 15, 8.2);
-  juke.add(jukeCab, jukeArch, jukeGrill);
-  juke.position.set(-2320, 0, 7234);
-  group.add(juke);
-
-  // Warm Brass Wall Sconces spaced along perimeter walls so no wall reads blank!
+  // Warm Brass Wall Sconces between booths & doorways
   for (const [sx, sz] of [
-    [-2604, 7316],
-    [-2604, 7556],
-    [-2196, 7360],
-    [-2196, 7480],
-    [-2574, 7574],
-    [-2240, 7574],
+    [I.minX + 5.0, 7427],
+    [I.minX + 5.0, 7469],
+    [I.maxX - 5.0, 7427],
+    [I.maxX - 5.0, 7469],
+    [-2518, I.maxY - 5.0],
+    [-2282, I.maxY - 5.0],
   ] as const) {
-    const backplate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 5.2, 2.4), brassMat);
-    backplate.position.set(sx, 26, sz);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), lanternMatOrWarmBulb);
-    bulb.position.set(sx, 28.5, sz);
+    const backplate = new THREE.Mesh(new THREE.BoxGeometry(2.0, 4.6, 2.0), brassMat);
+    backplate.position.set(sx, 22, sz);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(1.25, 8, 6), warmBulbMat);
+    bulb.position.set(sx, 24.4, sz);
     group.add(backplate, bulb);
   }
 
-  // 7. COZY DARK NIGHTTIME TAVERN POINT LIGHTS (warm pub glow brightening wood & wall art cleanly)
-  const barWarmLight = new THREE.PointLight('#fbbf24', 125, 220, 1.3);
-  barWarmLight.position.set(-2465, 36, 7320);
-  const poolLight = new THREE.PointLight('#fde68a', 110, 180, 1.35);
-  poolLight.position.set(ptX, 34, ptZ);
-  const floorWarmLight = new THREE.PointLight('#f59e0b', 105, 240, 1.3);
-  floorWarmLight.position.set(-2360, 42, 7472);
-  const neonBoothLight = new THREE.PointLight('#ec4899', 68, 150, 1.45);
-  neonBoothLight.position.set(I.minX + 28, 28, 7456);
-  const eastWallWarmLight = new THREE.PointLight('#f59e0b', 88, 190, 1.35);
-  eastWallWarmLight.position.set(I.maxX - 36, 36, 7415);
-  group.add(barWarmLight, poolLight, floorWarmLight, neonBoothLight, eastWallWarmLight);
+  // 7. INTIMATE LAYERED DIVE-BAR LIGHTING (warm amber tungsten pools + emerald pool glow + soft neon!)
+  const barWarmLight = new THREE.PointLight('#ffae42', 115, 195, 1.35);
+  barWarmLight.position.set(-2460, 27, 7326);
+  const poolEmeraldLight = new THREE.PointLight('#b8f7c4', 95, 150, 1.4);
+  poolEmeraldLight.position.set(ptX, 26, ptZ);
+  const centerWarmLight = new THREE.PointLight('#f59e0b', 95, 210, 1.35);
+  centerWarmLight.position.set(cx, 31, 7440);
+  const westBoothGlow = new THREE.PointLight('#ff9a3c', 78, 145, 1.45);
+  westBoothGlow.position.set(-2512, 24, 7448);
+  const eastBoothGlow = new THREE.PointLight('#ff9a3c', 78, 145, 1.45);
+  eastBoothGlow.position.set(-2288, 24, 7448);
+  const jukeboxNeonGlow = new THREE.PointLight('#ec4899', 54, 115, 1.5);
+  jukeboxNeonGlow.position.set(-2352, 22, 7292);
+  group.add(
+    barWarmLight,
+    poolEmeraldLight,
+    centerWarmLight,
+    westBoothGlow,
+    eastBoothGlow,
+    jukeboxNeonGlow,
+  );
 
-  // Live animation updater for Christmas bulbs & classic MTV music videos on every wall
+  // Live animation updater: twinkling Christmas bulbs, flickering votive candles, spinning ceiling fan & classic MTV!
   let lastMtvDraw = -1;
   group.userData.debsAnim = (t: number) => {
+    fanBlades.rotation.y = t * 1.15;
     for (let i = 0; i < christmasBulbs.length; i++) {
-      const phase = Math.sin(t * 3.4 + i * 0.9);
+      const phase = Math.sin(t * 3.1 + i * 0.85);
       const base = new THREE.Color(bulbColors[i % bulbColors.length]);
-      christmasBulbs[i].color.copy(base).multiplyScalar(phase > -0.25 ? 1.15 : 0.22);
+      christmasBulbs[i].color.copy(base).multiplyScalar(phase > -0.25 ? 1.2 : 0.28);
+    }
+    for (const f of candleFlames) {
+      const flicker = 0.86 + Math.sin(t * 11.5 + f.phase) * 0.1 + Math.sin(t * 19.3 + f.phase * 2.1) * 0.06;
+      f.mesh.scale.set(0.92 + flicker * 0.1, flicker, 0.92 + flicker * 0.1);
+      f.mesh.position.y = f.baseY + (flicker - 0.95) * 0.25;
     }
     if (t - lastMtvDraw > 0.08) {
       lastMtvDraw = t;

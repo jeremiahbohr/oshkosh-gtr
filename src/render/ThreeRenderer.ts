@@ -226,6 +226,7 @@ export class ThreeRenderer {
   private activeCamera: THREE.PerspectiveCamera | null = null;
   private composerSamples = -1;
   private composerPixelRatio = -1;
+  private composerHasDepth = false;
 
   private qualityPreset: GraphicsPresetConfig;
   private readonly dynamicEnv: DynamicEnvironment;
@@ -361,7 +362,7 @@ export class ThreeRenderer {
     // Lets the sun disc be clipped at the horizon (only materials with clippingPlanes pay for it).
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#0c0720');
@@ -427,10 +428,12 @@ export class ThreeRenderer {
     this.lastCullX = Number.NaN;
     this.lastCullZ = Number.NaN;
 
-    // Update or rebuild EffectComposer if MSAA sample count or DPR changed
+    // Update or rebuild EffectComposer if MSAA sample count, DPR, or GTAO depth attachment changed
     if (
       this.composer &&
-      (this.composerSamples !== cfg.msaaSamples || Math.abs(this.composerPixelRatio - targetDpr) > 0.001)
+      (this.composerSamples !== cfg.msaaSamples ||
+        this.composerHasDepth !== cfg.enableGtao ||
+        Math.abs(this.composerPixelRatio - targetDpr) > 0.001)
     ) {
       this.disposeComposer();
     } else {
@@ -482,7 +485,9 @@ export class ThreeRenderer {
     const disposeNode = (obj: THREE.Object3D): void => {
       for (const child of obj.children) disposeNode(child);
       if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
-        obj.geometry?.dispose();
+        if (!obj.geometry?.userData?.sharedAsset) {
+          obj.geometry?.dispose();
+        }
       }
     };
     while (this.outdoorCityGroup.children.length > 0) {
@@ -1163,9 +1168,15 @@ export class ThreeRenderer {
       this.syncBeacons(state);
     } else {
       // Cozy indoor ambience with zero outdoor light/fog bleed
-      this.hemiLight.intensity =
-        state.interior === 'parking_garage' ? 0.85 : state.interior === 'debs_tavern' ? 0.26 : 0.72;
-      if (this.bloomPass) this.bloomPass.strength = state.interior === 'debs_tavern' ? 0.28 : 0.18;
+      if (state.interior === 'debs_tavern') {
+        this.hemiLight.color.set('#f6c993');
+        this.hemiLight.groundColor.set('#28180f');
+        this.hemiLight.intensity = 0.36;
+        this.scene.environmentIntensity = 0.3;
+      } else {
+        this.hemiLight.intensity = state.interior === 'parking_garage' ? 0.85 : 0.72;
+      }
+      if (this.bloomPass) this.bloomPass.strength = state.interior === 'debs_tavern' ? 0.32 : 0.18;
       if (state.interior === 'parking_garage') {
         this.syncVehicles(state.vehicles, dt, true, state.player.avatar, avatarChanged);
       } else if (state.interior === 'arcade') {
@@ -1347,16 +1358,21 @@ export class ThreeRenderer {
 
     this.composerSamples = cfg.msaaSamples;
     this.composerPixelRatio = dpr;
+    this.composerHasDepth = cfg.enableGtao;
 
     const rt1 = new THREE.WebGLRenderTarget(effW, effH, {
       type: THREE.HalfFloatType,
       samples: cfg.msaaSamples,
       depthBuffer: true,
     });
-    rt1.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+    if (cfg.enableGtao) {
+      rt1.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+    }
 
     this.composer = new EffectComposer(this.renderer, rt1);
-    this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+    if (cfg.enableGtao) {
+      this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+    }
     // Normalize composer logical dimensions so addPass() doesn't double-multiply pixelRatio!
     this.composer.setSize(Math.max(1, size.x), Math.max(1, size.y));
 
@@ -3890,7 +3906,7 @@ export class ThreeRenderer {
         ) {
           const onHighStool =
             npc.indoorBehavior === 'debs_bar' ||
-            (npc.indoorBehavior === 'debs_seated' && npc.x > -2500);
+            (npc.indoorBehavior === 'debs_seated' && npc.x > -2498 && npc.x < -2302);
           const seatOffsetY =
             npc.indoorBehavior === 'diner_seated' ? -6.2 : onHighStool ? 2.7 : -1.6;
           vis.group.position.set(npc.x, npc.z + seatOffsetY, npc.y);

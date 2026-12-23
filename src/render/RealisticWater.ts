@@ -53,13 +53,15 @@ export function createRealisticWaterMaterial(
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
     envMapIntensity: isOcean ? 1.55 : 1.45,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
   });
 
-  mat.customProgramCacheKey = () => `oshkosh-real-water-v1-${kind}`;
+  mat.customProgramCacheKey = () => `oshkosh-real-water-v2-${kind}`;
 
   const flowDirX = isRiver ? -1.35 : 0.42;
   const flowDirZ = isRiver ? 0.35 : 0.88;
-  const waveAmp = isOcean ? 0.55 : isRiver ? 0.14 : 0.28;
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWaterTime = sharedUniforms.uTime;
@@ -70,25 +72,17 @@ export function createRealisticWaterMaterial(
     shader.uniforms.uDeepWaterCol = { value: new THREE.Color(deepHex) };
     shader.uniforms.uShallowWaterCol = { value: new THREE.Color(shallowHex) };
     shader.uniforms.uFlowVec = { value: new THREE.Vector2(flowDirX, flowDirZ) };
-    shader.uniforms.uWaveAmp = { value: waveAmp };
 
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
-uniform float uWaterTime;
-uniform float uWaveAmp;
 varying vec3 vWaterWorldPos;`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
 vec4 wPosPre = modelMatrix * vec4(transformed, 1.0);
-// Gentle 2-wave Gerstner-inspired vertical swell on subdivided water meshes
-float swell = sin(wPosPre.x * 0.016 + uWaterTime * 1.45) * 0.6
-            + cos(wPosPre.z * 0.021 - uWaterTime * 1.15) * 0.4;
-transformed.z += swell * uWaveAmp * 0.0;
-wPosPre = modelMatrix * vec4(transformed, 1.0);
 vWaterWorldPos = wPosPre.xyz;`,
       );
 
@@ -157,12 +151,18 @@ if (uWaterRipples > 0.5) {
 
   vec3 worldWaveN = normalize(vec3(-rippleXY.x * 0.42, 1.0, -rippleXY.y * 0.42));
   normal = normalize((viewMatrix * vec4(worldWaveN, 0.0)).xyz);
-  #ifdef USE_CLEARCOAT
-    clearcoatNormal = normal;
-  #endif
 } else {
   #include <normal_fragment_maps>
 }`,
+      )
+      .replace(
+        '#include <clearcoat_normal_fragment_maps>',
+        `#include <clearcoat_normal_fragment_maps>
+#ifdef USE_CLEARCOAT
+  if (uWaterRipples > 0.5) {
+    clearcoatNormal = normal;
+  }
+#endif`,
       );
   };
 
