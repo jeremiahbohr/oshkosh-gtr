@@ -24,6 +24,8 @@ import type { CityMap } from './CityMap';
 import { FOX_VALLEY_CAMPUS } from './FoxValleyCampus';
 import {
   LAMBEAU_CORNHOLE_COURTS,
+  LAMBEAU_OFFSET_X,
+  LAMBEAU_OFFSET_Y,
   LAMBEAU_PARKING_STALLS,
   LAMBEAU_SECURITY_PATROL_ROUTES,
   LAMBEAU_TAILGATE_PARTIES,
@@ -950,7 +952,12 @@ export class TrafficSystem {
         .map((v) => v.parkingSpotId),
     );
     let cyberSpotIdx = LAMBEAU_PARKING_STALLS.findIndex(
-      (s) => s.occupied && s.x >= 2100 && s.x <= 2700 && s.y >= 1500 && s.y <= 1700,
+      (s) =>
+        s.occupied &&
+        s.x >= 2100 + LAMBEAU_OFFSET_X &&
+        s.x <= 2700 + LAMBEAU_OFFSET_X &&
+        s.y >= 1500 + LAMBEAU_OFFSET_Y &&
+        s.y <= 1700 + LAMBEAU_OFFSET_Y,
     );
     if (cyberSpotIdx < 0) cyberSpotIdx = LAMBEAU_PARKING_STALLS.findIndex((s) => s.occupied);
     let hasCybertruck = vehicles.some((v) => v.kind === 'cyber_truck' && !v.isIndoorGarage);
@@ -1248,14 +1255,23 @@ export class TrafficSystem {
     });
   }
 
-  /** Seeds Bears fans, ambient ticket scalpers, and live patrolling Stadium Security in Lambeau North. */
+  /** Seeds Bears fans, ambient ticket scalpers, and live patrolling Stadium Security in Lambeau. */
   private seedLambeauSpecialNpcs(city: CityMap, npcs: NpcEntity[]): void {
     if (city.cityId !== 'lambeau_north') return;
-    this.stepLambeauTailgateLife(city, npcs, 2400, 1980, 0, [], false, 0);
+    this.stepLambeauTailgateLife(
+      city,
+      npcs,
+      2400 + LAMBEAU_OFFSET_X,
+      1980 + LAMBEAU_OFFSET_Y,
+      0,
+      [],
+      false,
+      0,
+    );
   }
 
   /**
-   * Maintains Lambeau North's immersive tailgate cast:
+   * Maintains Lambeau's immersive tailgate cast:
    * - 6 visiting Bears fans (Navy & Orange) engaged in harmless rivalry tosses with Cheeseheads
    * - 4 ambient Ticket Scalpers pacing around the South Gate & Stadium Plaza
    * - 5 live uniformed Stadium Security officers patrolling aisle loops at 0★
@@ -1274,8 +1290,8 @@ export class TrafficSystem {
 
     // 1. Visiting Chicago Bears fans (2 groups of 3 inside tailgate lot)
     const bearsAnchors: Array<{ x: number; y: number }> = [
-      { x: 2040, y: 1840 },
-      { x: 3340, y: 2140 },
+      { x: 2040 + LAMBEAU_OFFSET_X, y: 1840 + LAMBEAU_OFFSET_Y },
+      { x: 3340 + LAMBEAU_OFFSET_X, y: 2140 + LAMBEAU_OFFSET_Y },
     ];
     const existingBears = npcs.filter((n) => n.tailgateRole === 'bears' && n.health > 0);
     for (let i = existingBears.length; i < 6; i++) {
@@ -1308,10 +1324,10 @@ export class TrafficSystem {
 
     // 2. Ambient Ticket Scalpers patrolling gate curbs & north stadium apron (non-interactive)
     const scalperSpots: Array<{ x: number; y: number }> = [
-      { x: 2260, y: 2700 },
-      { x: 2540, y: 2700 },
-      { x: 2080, y: 1300 },
-      { x: 2720, y: 1300 },
+      { x: 2260 + LAMBEAU_OFFSET_X, y: 2700 + LAMBEAU_OFFSET_Y },
+      { x: 2540 + LAMBEAU_OFFSET_X, y: 2700 + LAMBEAU_OFFSET_Y },
+      { x: 2080 + LAMBEAU_OFFSET_X, y: 1300 + LAMBEAU_OFFSET_Y },
+      { x: 2720 + LAMBEAU_OFFSET_X, y: 1300 + LAMBEAU_OFFSET_Y },
     ];
     const existingScalpers = npcs.filter((n) => n.tailgateRole === 'scalper' && n.health > 0);
     for (let i = existingScalpers.length; i < scalperSpots.length; i++) {
@@ -1462,9 +1478,9 @@ export class TrafficSystem {
         }
       });
 
-      // Eatery pavilion queues & picnic table diners at Gordy's (1120) and Titletown (3680)
-      for (const pavCx of [1120, 3680]) {
-        const boothZ = 1224;
+      // Eatery pavilion queues & picnic table diners at Gordy's and Titletown Curds & Brats
+      for (const pavCx of [1120 + LAMBEAU_OFFSET_X, 3680 + LAMBEAU_OFFSET_X]) {
+        const boothZ = 1224 + LAMBEAU_OFFSET_Y;
         const queueOffsets: Array<[number, number]> = [
           [-55, 21],
           [-65, 29],

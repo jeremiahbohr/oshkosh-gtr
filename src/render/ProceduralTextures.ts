@@ -5110,17 +5110,17 @@ export function createLambeauStadiumMarqueeTexture(): THREE.CanvasTexture {
   ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EST. 1957  •  TITLETOWN NORTH  •  GREEN & GOLD', W / 2, 54);
+  ctx.fillText('EST. 1957  •  TITLETOWN, WI  •  GREEN & GOLD', W / 2, 54);
 
-  ctx.font = '900 72px Impact, "Arial Black", sans-serif';
+  ctx.font = '900 78px Impact, "Arial Black", sans-serif';
   ctx.lineWidth = 10;
   ctx.strokeStyle = '#062814';
-  ctx.strokeText('LAMBEAU NORTH STADIUM', W / 2, 148, 690);
+  ctx.strokeText('LAMBEAU FIELD', W / 2, 148, 690);
   ctx.lineWidth = 5;
   ctx.strokeStyle = '#ca8a04';
-  ctx.strokeText('LAMBEAU NORTH STADIUM', W / 2, 145, 690);
+  ctx.strokeText('LAMBEAU FIELD', W / 2, 145, 690);
   ctx.fillStyle = '#ffffff';
-  ctx.fillText('LAMBEAU NORTH STADIUM', W / 2, 145, 690);
+  ctx.fillText('LAMBEAU FIELD', W / 2, 145, 690);
 
   ctx.fillStyle = '#facc15';
   ctx.fillRect(190, H - 50, W - 380, 4);

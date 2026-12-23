@@ -19,7 +19,8 @@ import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
 import type { CityMap, RoofField } from '../engine/CityMap';
-import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE } from '../engine/LambeauBlueprint';
+import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE, TITLETOWN_ZONE } from '../engine/LambeauBlueprint';
+import { buildTitletownAndNeighborhood, type TitletownRig } from './TitletownBuilders';
 import { buildFoxValleyCampusGrounds, buildLectureHallInterior, updateCampusWindowGlow } from './CampusBuilders';
 import { clamp, lerp } from '../shared/math';
 import type {
@@ -277,6 +278,7 @@ export class ThreeRenderer {
   private rainBlend = 0;
   private drawbridgeRig: DrawbridgeVisualRig | null = null;
   private lambeauRig: LambeauNorthRig | null = null;
+  private titletownRig: TitletownRig | null = null;
   private marinaRig: OshkoshMarinaRig | null = null;
   private oshkoshTurfMats: Array<{ mat: THREE.MeshStandardMaterial; baseColor: THREE.Color }> = [];
   private oshkoshRoofMat: THREE.MeshStandardMaterial | null = null;
@@ -537,6 +539,7 @@ export class ThreeRenderer {
     this.lighthouseBeam = null;
     this.drawbridgeRig = null;
     this.lambeauRig = null;
+    this.titletownRig = null;
     this.marinaRig = null;
     this.oshkoshTurfMats = [];
     this.oshkoshRoofMat = null;
@@ -1107,6 +1110,42 @@ export class ThreeRenderer {
               (sp.mesh.material as THREE.MeshBasicMaterial).opacity = alpha;
             });
           }
+        }
+      }
+
+      if (this.titletownRig) {
+        const t = this.animTime;
+        // 1. Glide 6 Hy-Vee Plaza ice skaters smoothly around the frozen pond loop
+        for (const sk of this.titletownRig.skaters) {
+          const ang = t * sk.speed + sk.phase;
+          const nx = sk.centerX + Math.cos(ang) * sk.radiusX;
+          const nz = sk.centerZ + Math.sin(ang) * sk.radiusZ;
+          const dx = -Math.sin(ang) * sk.radiusX;
+          const dz = Math.cos(ang) * sk.radiusZ;
+          sk.root.position.set(nx, 0.85, nz);
+          sk.root.rotation.y = Math.atan2(dx, dz);
+          sk.root.rotation.z = Math.sin(t * 2.6 + sk.phase) * 0.14;
+        }
+        // 2. Swoosh 3 yellow snow tubes smoothly down Ariens Hill's curved snow slope!
+        for (const tb of this.titletownRig.tubers) {
+          const u = ((t * tb.speed + tb.phase) % 1 + 1) % 1;
+          const z = tb.startZ + u * (tb.endZ - tb.startZ);
+          const slopeFrac = Math.min(1, u / 0.82);
+          const y = tb.topY * Math.pow(1 - slopeFrac, 1.55) + 0.6;
+          tb.root.position.set(tb.laneX + Math.sin(u * Math.PI * 3 + tb.phase) * 6, y, z);
+          tb.root.rotation.y = t * 1.4 + tb.phase;
+        }
+        // 3. Driveway fans chilling in folding lawn chairs raising cold beers for periodic sips!
+        for (const guy of this.titletownRig.beerChairGuys) {
+          const sipCycle = Math.max(0, Math.sin(t * 0.95 + guy.phase));
+          const lift = Math.pow(sipCycle, 3);
+          guy.rightArm.rotation.x = -0.15 - lift * 0.92;
+          guy.head.rotation.x = -lift * 0.22;
+          guy.head.rotation.y = Math.sin(t * 0.55 + guy.phase) * 0.22;
+        }
+        // 4. Flutter Green & Gold game-day front-porch flags
+        for (const fl of this.titletownRig.flags) {
+          fl.mesh.rotation.y = Math.sin(t * 4.2 + fl.phase) * 0.22;
         }
       }
 
@@ -1862,13 +1901,15 @@ export class ThreeRenderer {
       lighthouseLawn.position.set(6180, 0.13, 5150);
       out.add(palmTurf, northBelt, westBelt, southBelt, lighthouseLawn);
     } else if (city.cityId === 'lambeau_north') {
-      // Dedicated Modular Lambeau North Stadium Bowl, Giant Cheesehead, Tailgate Lot & South Portal
+      // Dedicated Modular Lambeau Field, Titletown District, Tailgate Lot & Green-and-Gold Neighborhoods
       this.lambeauRig = buildLambeauNorthComplex(this.textures);
       out.add(this.lambeauRig.group);
+      this.titletownRig = buildTitletownAndNeighborhood(this.textures, this.assets);
+      out.add(this.titletownRig.group);
       out.add(
         buildNorthJacksonPortalGantry(
           LAMBEAU_APPROACH.centerX,
-          3980,
+          5470,
           '▼ OSHKOSH CITY • DRIVE SOUTH',
           '#f59e0b',
         ),
@@ -1966,12 +2007,12 @@ export class ThreeRenderer {
       this.marinaRig = buildOshkoshMarinaComplex(this.textures);
       out.add(this.marinaRig.group);
 
-      // Drive-through North Jackson portal gantry leading into modular Lambeau North zone
+      // Drive-through North Jackson portal gantry leading into modular Lambeau & Titletown zone
       out.add(
         buildNorthJacksonPortalGantry(
           4120,
           760,
-          '▲ LAMBEAU NORTH STADIUM • DRIVE NORTH',
+          '▲ LAMBEAU FIELD & TITLETOWN • DRIVE NORTH',
           '#4ade80',
         ),
       );
@@ -2447,14 +2488,14 @@ export class ThreeRenderer {
       for (let z = 220; z <= 5200; z += 170) queueTree(220, z, 21);
       for (let x = 350; x <= 6050; x += 175) queueTree(x, 5275, 20);
     } else if (city.cityId === 'lambeau_north') {
-      for (let x = 420; x <= 4380; x += 165) queueTree(x, 260, 22);
-      for (let z = 320; z <= 2860; z += 165) {
-        queueTree(420, z, 22);
-        queueTree(4380, z, 22);
+      for (let x = 140; x <= 8080; x += 210) queueTree(x, 120, 22);
+      for (let z = 220; z <= 5020; z += 210) {
+        queueTree(140, z, 22);
+        queueTree(8080, z, 22);
       }
-      for (let x = 440; x <= 2160; x += 170) queueTree(x, 2890, 21);
-      for (let x = 2640; x <= 4360; x += 170) queueTree(x, 2890, 21);
-      for (let z = 2940; z <= 4060; z += 145) {
+      for (let x = 220; x <= 4960; x += 215) queueTree(x, 4960, 21);
+      for (let x = 5640; x <= 7980; x += 215) queueTree(x, 4960, 21);
+      for (let z = 4960; z <= 5560; z += 145) {
         queueTree(LAMBEAU_APPROACH.minX - 65, z, 20);
         queueTree(LAMBEAU_APPROACH.maxX + 65, z, 20);
       }
@@ -5148,6 +5189,7 @@ export class ThreeRenderer {
 
     if (city.cityId === 'lambeau_north') {
       const E = LAMBEAU_ENCLAVE;
+      const T = TITLETOWN_ZONE;
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(E.minX, E.minY, E.maxX - E.minX, E.maxY - E.minY);
       ctx.fillStyle = '#14532d';
@@ -5155,6 +5197,26 @@ export class ThreeRenderer {
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 18;
       ctx.strokeRect(E.stadiumRect.x, E.stadiumRect.y, E.stadiumRect.w, E.stadiumRect.h);
+
+      // Titletown District campus on minimap
+      ctx.fillStyle = '#1b4332';
+      ctx.fillRect(T.minX, T.minY, T.maxX - T.minX, T.maxY - T.minY);
+      ctx.fillStyle = '#22743b';
+      ctx.fillRect(T.footballFieldRect.x, T.footballFieldRect.y, T.footballFieldRect.w, T.footballFieldRect.h);
+      ctx.fillStyle = '#3b8c60';
+      ctx.fillRect(T.playgroundRect.x, T.playgroundRect.y, T.playgroundRect.w, T.playgroundRect.h);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(T.ariensHillRect.x, T.ariensHillRect.y, T.ariensHillRect.w, T.ariensHillRect.h);
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(
+        T.iceRinkRect.x + T.iceRinkRect.w * 0.5,
+        T.iceRinkRect.y + T.iceRinkRect.h * 0.5,
+        300,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
     }
 
     // Parks (Central Park / Menominee Park / South Park)

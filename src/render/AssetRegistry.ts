@@ -58,6 +58,7 @@ export interface HouseCloneOptions {
   preferWisconsin?: boolean;
   wearLevel?: number;
   tintHex?: string;
+  packersTheme?: boolean;
 }
 
 export const WISCONSIN_HOUSE_VARIANTS = [
@@ -753,12 +754,40 @@ export class AssetRegistry {
     ];
     const wiTrimPalette = ['#f7f6f2', '#f0eadb', '#e7decb', '#f8f9fb'];
 
-    const sidingColor = new THREE.Color(wiSidingPalette[mixHash(seed, 0x1b873593) % wiSidingPalette.length]);
-    const brickColor = new THREE.Color(wiBrickPalette[mixHash(seed, 0x85ebca6b) % wiBrickPalette.length]);
+    const packersSidingPalette = [
+      '#1e4d33', // Packers forest green
+      '#245a3c', // Lombardi turf green
+      '#1a3f2b', // deep Lambeau pine green
+      '#e3b224', // championship gold
+      '#d4a017', // Titletown gold
+      '#f0c948', // sunlit Packers gold
+      '#f2ead6', // cream with green & gold accents
+      '#2a6242', // vintage jersey green
+    ];
+    const packersBrickPalette = [
+      '#204d34', // painted Packers green brick
+      '#d7a520', // painted Lambeau gold brick
+      '#e2d4b5', // Milwaukee Cream City brick
+      '#8d382e', // church red brick
+    ];
+    const packersShutterPalette = ['#facc15', '#14532d', '#eab308', '#166534'];
+    const packersDoorPalette = ['#eab308', '#15803d', '#facc15', '#14532d'];
+
+    const activeSidingPal = opts.packersTheme ? packersSidingPalette : wiSidingPalette;
+    const activeBrickPal = opts.packersTheme ? packersBrickPalette : wiBrickPalette;
+    const activeShutterPal = opts.packersTheme ? packersShutterPalette : wiShutterPalette;
+    const activeDoorPal = opts.packersTheme ? packersDoorPalette : wiDoorPalette;
+
+    const sidingColor = new THREE.Color(activeSidingPal[mixHash(seed, 0x1b873593) % activeSidingPal.length]);
+    const brickColor = new THREE.Color(activeBrickPal[mixHash(seed, 0x85ebca6b) % activeBrickPal.length]);
     const roofColor = new THREE.Color(wiRoofPalette[mixHash(seed, 0xc2b2ae35) % wiRoofPalette.length]);
-    const shutterColor = new THREE.Color(wiShutterPalette[mixHash(seed, 0x27d4eb2d) % wiShutterPalette.length]);
-    const doorColor = new THREE.Color(wiDoorPalette[mixHash(seed, 0x165667b1) % wiDoorPalette.length]);
-    const trimColor = new THREE.Color(wiTrimPalette[mixHash(seed, 0x517cc1b7) % wiTrimPalette.length]);
+    const shutterColor = new THREE.Color(activeShutterPal[mixHash(seed, 0x27d4eb2d) % activeShutterPal.length]);
+    const doorColor = new THREE.Color(activeDoorPal[mixHash(seed, 0x165667b1) % activeDoorPal.length]);
+    const trimColor = new THREE.Color(
+      opts.packersTheme && mixHash(seed, 0x91e10da5) % 3 === 0
+        ? '#f7d560'
+        : wiTrimPalette[mixHash(seed, 0x517cc1b7) % wiTrimPalette.length],
+    );
 
     const weatheredGray = new THREE.Color('#8a8376');
     const weatheredTrim = new THREE.Color('#beb6a6');

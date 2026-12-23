@@ -725,7 +725,7 @@ export class CornholeGameController {
       ctx.fillStyle = '#facc15';
       const msg =
         this.phase === 'attract'
-          ? 'LAMBEAU NORTH TAILGATE BAGS • PRESS [SPACE] OR CLICK PLAY'
+          ? 'LAMBEAU TAILGATE BAGS • PRESS [SPACE] OR CLICK PLAY'
           : this.frameBanner;
       ctx.fillText(msg, w * 0.5, h * 0.42 + 25);
       ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';

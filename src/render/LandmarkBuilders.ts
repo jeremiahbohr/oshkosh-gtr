@@ -20,6 +20,8 @@ import {
   LAMBEAU_APPROACH,
   LAMBEAU_CORNHOLE_COURTS,
   LAMBEAU_ENCLAVE,
+  LAMBEAU_OFFSET_X,
+  LAMBEAU_OFFSET_Y,
   LAMBEAU_PARKING_STALLS,
   LAMBEAU_RV_SLOTS,
   LAMBEAU_TAILGATE_PARTIES,
@@ -2781,9 +2783,9 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
     lastJumboStep = s;
     const msgs: Array<[string, string]> = [
       ['TOUCHDOWN! GREEN & GOLD', 'HOME 28  •  VISITORS 10'],
-      ['LAMBEAU NORTH STADIUM', 'GAME DAY • LOUDEST LOT IN WI'],
+      ['LAMBEAU FIELD • TITLETOWN', 'GAME DAY • LOUDEST LOT IN WI'],
       ['MAKE SOME NOISE!!', '3RD & GOAL • RED ZONE'],
-      ['WISCONSIN TAILGATE TRADITION', 'GRAB A FREE BRAT @ RV ROW'],
+      ['WISCONSIN TAILGATE TRADITION', 'FREE BRATS @ RV ROW • SKATE & TUBE WEST'],
     ];
     const [topTxt, subTxt] = msgs[s];
     const jGrad = jumboCtx.createLinearGradient(0, 0, 512, 128);
@@ -2912,12 +2914,17 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
     }
   };
   addFenceRun(E.minX, E.minY, E.maxX, E.minY);
-  addFenceRun(E.minX, E.minY, E.minX, E.maxY);
-  addFenceRun(E.maxX, E.minY, E.maxX, E.maxY);
+  // West fence with Ridge Road / Titletown crosswalk & vehicle gate
+  addFenceRun(E.minX, E.minY, E.minX, E.westGateY - E.westGateHalfW);
+  addFenceRun(E.minX, E.westGateY + E.westGateHalfW, E.minX, E.maxY);
+  // East fence with East Perimeter Neighborhood gate
+  addFenceRun(E.maxX, E.minY, E.maxX, E.eastGateY - E.eastGateHalfW);
+  addFenceRun(E.maxX, E.eastGateY + E.eastGateHalfW, E.maxX, E.maxY);
+  // South fence with South Game Day Gate
   addFenceRun(E.minX, E.maxY, A.minX, E.maxY);
   addFenceRun(A.maxX, E.maxY, E.maxX, E.maxY);
 
-  // Single South Stadium Entry Gate Archway & Twin Gatehouses at (4120, 2760)
+  // Single South Stadium Entry Gate Archway & Twin Gatehouses
   for (const side of [-1, 1]) {
     const gx = E.gateX + side * 165;
     const booth = new THREE.Mesh(new THREE.BoxGeometry(34, 24, 34), brickMat);
@@ -2932,7 +2939,7 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
   gateBeam.position.set(E.gateX, 55, E.maxY);
   const gateTrim = new THREE.Mesh(new THREE.BoxGeometry(354, 3.2, 16), goldMat);
   gateTrim.position.set(E.gateX, 63, E.maxY);
-  const gateTex = createLambeauGateBannerTexture('LAMBEAU NORTH • GAME DAY GATE');
+  const gateTex = createLambeauGateBannerTexture('LAMBEAU • GAME DAY GATE');
   const gateSignFront = new THREE.Mesh(
     new THREE.PlaneGeometry(316, 14),
     new THREE.MeshBasicMaterial({ map: gateTex }),
@@ -2943,14 +2950,35 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
   gateSignBack.position.z = E.maxY - 7.5;
   group.add(gateBeam, gateTrim, gateSignFront, gateSignBack);
 
-  // 4. Short North Jackson Approach Steel Highway Guardrails (z = 2820..4060)
-  const approachLen = A.southEndY - A.gateY;
-  const approachMidZ = A.gateY + approachLen * 0.5;
+  // West Gate Archway pointing straight into Titletown District!
+  const ttArchTex = createLambeauGateBannerTexture('◄ TITLETOWN DISTRICT • ICE RINK & ARIENS HILL');
+  for (const side of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(12, 48, 12), greenSteelMat);
+    p.position.set(E.minX, 24, E.westGateY + side * (E.westGateHalfW + 8));
+    group.add(p);
+  }
+  const ttBeam = new THREE.Mesh(new THREE.BoxGeometry(12, 12, E.westGateHalfW * 2 + 24), greenSteelMat);
+  ttBeam.position.set(E.minX, 46, E.westGateY);
+  const ttSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(E.westGateHalfW * 2, 12),
+    new THREE.MeshBasicMaterial({ map: ttArchTex }),
+  );
+  ttSign.rotation.y = Math.PI / 2;
+  ttSign.position.set(E.minX + 6.5, 46, E.westGateY);
+  const ttSignBack = ttSign.clone();
+  ttSignBack.rotation.y = -Math.PI / 2;
+  ttSignBack.position.x = E.minX - 6.5;
+  group.add(ttBeam, ttSign, ttSignBack);
+
+  // 4. South Highway Approach Steel Guardrails (only south of perimeter neighborhood streets, z = 4860..5560)
+  const railStartZ = 4860;
+  const approachLen = A.southEndY - railStartZ;
+  const approachMidZ = railStartZ + approachLen * 0.5;
   for (const gx of [A.minX - 6, A.maxX + 6]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.5, approachLen), steelMat);
     rail.position.set(gx, 5.2, approachMidZ);
     group.add(rail);
-    for (let pz = A.gateY + 40; pz <= A.southEndY - 20; pz += 110) {
+    for (let pz = railStartZ + 40; pz <= A.southEndY - 20; pz += 110) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(3.6, 8.5, 3.6), steelMat);
       post.position.set(gx, 4.25, pz);
       group.add(post);
@@ -3616,16 +3644,16 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
   };
 
   buildTailgateEateryPavilion(
-    1120,
-    1250,
+    1120 + LAMBEAU_OFFSET_X,
+    1250 + LAMBEAU_OFFSET_Y,
     "GORDY'S FREE BRATS & GRILL",
     'FREE SIZZLING BRATS • +25 HP',
     true,
     100,
   );
   buildTailgateEateryPavilion(
-    3680,
-    1250,
+    3680 + LAMBEAU_OFFSET_X,
+    1250 + LAMBEAU_OFFSET_Y,
     'TITLETOWN CURDS & BRATS',
     'HOT CHEESE CURDS • COLD BREWS',
     false,
@@ -3633,20 +3661,22 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
   );
 
   // 9. 12 Tall Aluminum Flag Poles with Fluttering Green & Gold Pennants
-  const flagCoords: Array<[number, number]> = [
-    [2175, 2820],
-    [2625, 2820],
-    [2175, 2700],
-    [2625, 2700],
-    [1240, 1280],
-    [1980, 1280],
-    [2820, 1280],
-    [3560, 1280],
-    [810, 680],
-    [810, 1080],
-    [3930, 680],
-    [3930, 1080],
-  ];
+  const flagCoords: Array<[number, number]> = (
+    [
+      [2175, 2820],
+      [2625, 2820],
+      [2175, 2700],
+      [2625, 2700],
+      [1240, 1280],
+      [1980, 1280],
+      [2820, 1280],
+      [3560, 1280],
+      [810, 680],
+      [810, 1080],
+      [3930, 680],
+      [3930, 1080],
+    ] as Array<[number, number]>
+  ).map(([x, z]) => [x + LAMBEAU_OFFSET_X, z + LAMBEAU_OFFSET_Y]);
   flagCoords.forEach(([fx, fz], fIdx) => {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.7, 76, 8), steelMat);
     pole.position.set(fx, 38, fz);
@@ -3667,12 +3697,14 @@ export function buildLambeauNorthComplex(textures: CityTexturePack): LambeauNort
   });
 
   // 10. Pre-allocated Stadium Fireworks Starburst Clusters behind the bowl rim!
-  const fwPositions: Array<[number, number]> = [
-    [1650, 620],
-    [2120, 620],
-    [2680, 620],
-    [3150, 620],
-  ];
+  const fwPositions: Array<[number, number]> = (
+    [
+      [1650, 620],
+      [2120, 620],
+      [2680, 620],
+      [3150, 620],
+    ] as Array<[number, number]>
+  ).map(([x, z]) => [x + LAMBEAU_OFFSET_X, z + LAMBEAU_OFFSET_Y]);
   const fwColors = ['#4ade80', '#facc15', '#ffffff'];
   fwPositions.forEach(([fx, fz], fwIdx) => {
     const particles: Array<{ mesh: THREE.Mesh; vx: number; vy: number; vz: number }> = [];

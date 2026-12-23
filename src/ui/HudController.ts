@@ -34,7 +34,13 @@ import {
 } from '../engine/Catalog';
 import type { CityMap } from '../engine/CityMap';
 import { FOX_VALLEY_CAMPUS } from '../engine/FoxValleyCampus';
-import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE, LAMBEAU_RV_SLOTS } from '../engine/LambeauBlueprint';
+import {
+  LAMBEAU_APPROACH,
+  LAMBEAU_ENCLAVE,
+  LAMBEAU_NEIGHBORHOOD_HOMES,
+  LAMBEAU_RV_SLOTS,
+  TITLETOWN_ZONE,
+} from '../engine/LambeauBlueprint';
 import { getTimePhaseLabel } from '../render/DayNightLighting';
 import {
   GRAPHICS_PRESET_ORDER,
@@ -58,6 +64,7 @@ import {
   type ArcadeRoundResult,
 } from './ArcadeMinigames';
 import { CornholeGameController } from './CornholeMinigame';
+import { type TitletownGameKind, TitletownMinigameController } from './TitletownMinigames';
 import { bindTap } from './tap';
 
 function escapeHtml(text: string): string {
@@ -128,7 +135,8 @@ type ModalMode =
   | 'debs'
   | 'boutique'
   | 'arcade'
-  | 'cornhole';
+  | 'cornhole'
+  | 'titletown';
 
 interface ToastItem {
   id: number;
@@ -226,6 +234,8 @@ export class HudController {
   private cityRef: CityMap | null = null;
   private arcadeCabinet: ArcadeCabinetController | null = null;
   private cornholeGame: CornholeGameController | null = null;
+  private titletownGame: TitletownMinigameController | null = null;
+  private activeTitletownKind: TitletownGameKind = 'ariens_tubing';
   private selectedArcadeGame: ArcadeGameId = 'skeeball';
   private phoneTab: 'jobs' | 'contacts' | 'cred' = 'jobs';
   private phoneActFilter: 'all' | 1 | 2 | 3 = 'all';
@@ -500,6 +510,13 @@ export class HudController {
       this.modalMode = 'arcade';
     } else if (poi.kind === 'cornhole_court') {
       this.modalMode = 'cornhole';
+    } else if (
+      poi.kind === 'ariens_tubing' ||
+      poi.kind === 'titletown_skating' ||
+      poi.kind === 'titletown_slide'
+    ) {
+      this.activeTitletownKind = poi.kind;
+      this.modalMode = 'titletown';
     }
     this.renderModal(state);
   }
@@ -540,6 +557,8 @@ export class HudController {
     this.arcadeCabinet = null;
     this.cornholeGame?.destroy();
     this.cornholeGame = null;
+    this.titletownGame?.destroy();
+    this.titletownGame = null;
     this.modalMode = 'none';
     this.modalFeedback = '';
     this.modalHostEl.innerHTML = '';
@@ -1129,6 +1148,8 @@ export class HudController {
     this.arcadeCabinet = null;
     this.cornholeGame?.destroy();
     this.cornholeGame = null;
+    this.titletownGame?.destroy();
+    this.titletownGame = null;
     document.body.classList.toggle('hud-modal-open', this.modalMode !== 'none');
     if (this.modalMode === 'none') {
       this.modalHostEl.innerHTML = '';
@@ -1158,8 +1179,8 @@ export class HudController {
         : `<div class="map-gps-bar">
              <span>📍 Click anywhere on the map to drop a glowing purple GPS Waypoint (tracks on radar &amp; 3D beacon).</span>
            </div>`;
-      const mapW = state.cityId === 'lambeau_north' ? 520 : 640;
-      const mapH = state.cityId === 'oshkosh' ? 486 : state.cityId === 'lambeau_north' ? 480 : 440;
+      const mapW = 640;
+      const mapH = state.cityId === 'oshkosh' ? 486 : state.cityId === 'lambeau_north' ? 468 : 440;
       bodyHtml = `
         <canvas class="full-map-canvas" id="full-city-map-canvas" width="${mapW}" height="${mapH}"></canvas>
         ${gpsBarHtml}
@@ -1798,7 +1819,7 @@ export class HudController {
         </div>
       `;
     } else if (this.modalMode === 'cornhole') {
-      title = 'LAMBEAU NORTH — TAILGATE CORNHOLE / BAGS';
+      title = 'LAMBEAU — TAILGATE CORNHOLE / BAGS';
       subtitle = `${escapeHtml(playerName)} • First to 11 Cancellation Scoring • [← / →] Aim • Hold & Release [SPACE] to Toss`;
       bodyHtml = `
         <div class="cornhole-shell">
@@ -1814,6 +1835,44 @@ export class HudController {
           <div class="cornhole-controls">
             <button class="btn btn-pink" id="cornhole-wager-btn">PLAY FOR $20 (WIN $65 + 45 REP)</button>
             <button class="btn" id="cornhole-free-btn">FREE PRACTICE</button>
+          </div>
+        </div>
+      `;
+    } else if (this.modalMode === 'titletown') {
+      const ttKind = this.activeTitletownKind;
+      const isTubing = ttKind === 'ariens_tubing';
+      const isSkating = ttKind === 'titletown_skating';
+      title = isTubing
+        ? 'TITLETOWN — ARIENS HILL SNOW TUBING'
+        : isSkating
+          ? 'TITLETOWN — HY-VEE PLAZA ICE SKATING'
+          : 'TITLETOWN — PLAYGROUND SPEED SLIDE';
+      subtitle = isTubing
+        ? `${escapeHtml(playerName)} • [← / →] Steer Lanes • [SPACE] Ramp Hop • Reach 650 Pts to Win!`
+        : isSkating
+          ? `${escapeHtml(playerName)} • [← / →] Carve In/Out • [SPACE] Spin in Blue Rings • Hit 600 Pts to Win!`
+          : `${escapeHtml(playerName)} • [← / →] Carve Curves • [SPACE] Tuck Boost • Beat 28 MPH Record!`;
+      const actionLabel = isTubing ? 'JUMP / RAMP HOP [SPACE]' : isSkating ? 'ICE SPIN [SPACE]' : 'TUCK BOOST [SPACE]';
+      const passLabel = isTubing
+        ? '$10 TUBING PASS (WIN $50 + 40 REP)'
+        : isSkating
+          ? '$10 SKATE PASS (WIN $50 + 40 REP)'
+          : 'CLIMB & RIDE SLIDE (FREE — WIN $35 + 30 REP)';
+      bodyHtml = `
+        <div class="cornhole-shell">
+          <div class="arcade-status-bar" style="border-color:rgba(74,222,128,0.45)">
+            <span id="tt-cash-pill">Cash: <strong>$${Math.floor(player.cash).toLocaleString()}</strong></span>
+            <span id="tt-rep-pill">Street Rep: <strong>${state.streetRep.toLocaleString()}</strong></span>
+            <span class="arcade-vip-tag" style="color:#38bdf8">TITLETOWN DISTRICT • LAMBEAU</span>
+          </div>
+          <div class="cornhole-court-frame">
+            <canvas id="titletown-canvas" class="cornhole-canvas" width="540" height="340"></canvas>
+          </div>
+          <div class="arcade-status-line" id="tt-status-line">Tap left/right half of screen or use [← / →] to steer • [SPACE] for special move</div>
+          <div class="cornhole-controls">
+            <button class="btn btn-pink" id="tt-pass-btn">${passLabel}</button>
+            ${isTubing || isSkating ? '<button class="btn" id="tt-free-btn">FREE RUN (WIN $25 + 40 REP)</button>' : ''}
+            <button class="btn" id="tt-action-btn" style="border-color:#38bdf8;color:#7dd3fc">${actionLabel}</button>
           </div>
         </div>
       `;
@@ -2158,16 +2217,73 @@ export class HudController {
       ctx.lineTo(city.waterStartX * sx, h);
       ctx.stroke();
     } else if (city.cityId === 'lambeau_north') {
-      // Dedicated modular Lambeau North Stadium Bowl, Giant Cheesehead & Tailgate Compound Map
+      // Dedicated modular Lambeau Field, Titletown District, Tailgate Lot & Perimeter Neighborhood Map
       const E = LAMBEAU_ENCLAVE;
-      const A = LAMBEAU_APPROACH;
+      const T = TITLETOWN_ZONE;
 
       ctx.fillStyle = '#0f1f16';
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(E.minX * sx, E.minY * sy, (E.maxX - E.minX) * sx, (E.maxY - E.minY) * sy);
 
-      // Stadium Bowl & Gold Rim
+      // Titletown District campus west of Ridge Road
+      ctx.fillStyle = '#183b29';
+      ctx.fillRect(T.minX * sx, T.minY * sy, (T.maxX - T.minX) * sx, (T.maxY - T.minY) * sy);
+      // Titletown Football Field
+      ctx.fillStyle = '#22743b';
+      ctx.fillRect(
+        T.footballFieldRect.x * sx,
+        T.footballFieldRect.y * sy,
+        T.footballFieldRect.w * sx,
+        T.footballFieldRect.h * sy,
+      );
+      // Play 60 Playground
+      ctx.fillStyle = '#3b8c60';
+      ctx.fillRect(
+        T.playgroundRect.x * sx,
+        T.playgroundRect.y * sy,
+        T.playgroundRect.w * sx,
+        T.playgroundRect.h * sy,
+      );
+      // Ariens Hill Snow Slope
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(
+        T.ariensHillRect.x * sx,
+        T.ariensHillRect.y * sy,
+        T.ariensHillRect.w * sx,
+        T.ariensHillRect.h * sy,
+      );
+      // Hy-Vee Plaza Ice Rink
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.ellipse(
+        (T.iceRinkRect.x + T.iceRinkRect.w * 0.5) * sx,
+        (T.iceRinkRect.y + T.iceRinkRect.h * 0.5) * sy,
+        300 * sx,
+        300 * sy,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      // Lodge Kohler, Hinterland & TitletownHomes
+      ctx.fillStyle = '#64748b';
+      for (const rect of [T.townhomesRect, T.lodgeKohlerRect, T.hinterlandRect]) {
+        ctx.fillRect(rect.x * sx, rect.y * sy, rect.w * sx, rect.h * sy);
+      }
+
+      // Perimeter Green & Gold Game-Day Houses
+      for (const hm of LAMBEAU_NEIGHBORHOOD_HOMES) {
+        ctx.fillStyle = hm.seed % 2 === 0 ? '#16a34a' : '#eab308';
+        ctx.fillRect(
+          (hm.x - hm.w * 0.44) * sx,
+          (hm.y - hm.h * 0.44) * sy,
+          hm.w * 0.88 * sx,
+          hm.h * 0.88 * sy,
+        );
+      }
+
+      // Lambeau Field Bowl & Gold Rim
       ctx.fillStyle = '#14532d';
       ctx.fillRect(
         E.stadiumRect.x * sx,
@@ -2193,29 +2309,12 @@ export class HudController {
       ctx.closePath();
       ctx.fill();
 
-      // Perimeter Stadium Fence with single South Entry Gate gap
+      // Perimeter Stadium Fence with South, West & East Gate openings
       ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.6;
       ctx.setLineDash([5, 3]);
-      ctx.beginPath();
-      ctx.moveTo(A.minX * sx, E.maxY * sy);
-      ctx.lineTo(E.minX * sx, E.maxY * sy);
-      ctx.lineTo(E.minX * sx, E.minY * sy);
-      ctx.lineTo(E.maxX * sx, E.minY * sy);
-      ctx.lineTo(E.maxX * sx, E.maxY * sy);
-      ctx.lineTo(A.maxX * sx, E.maxY * sy);
-      ctx.stroke();
+      ctx.strokeRect(E.minX * sx, E.minY * sy, (E.maxX - E.minX) * sx, (E.maxY - E.minY) * sy);
       ctx.setLineDash([]);
-
-      // Short North Jackson Approach Guardrail borders
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(A.minX * sx, A.gateY * sy);
-      ctx.lineTo(A.minX * sx, A.southEndY * sy);
-      ctx.moveTo(A.maxX * sx, A.gateY * sy);
-      ctx.lineTo(A.maxX * sx, A.southEndY * sy);
-      ctx.stroke();
 
       // RV Row & Tailgate Bus Row footprints
       for (const slot of LAMBEAU_RV_SLOTS) {
@@ -2407,10 +2506,14 @@ export class HudController {
         ]
       : city.cityId === 'lambeau_north'
         ? [
-            ['LAMBEAU NORTH STADIUM', LAMBEAU_ENCLAVE.gateX, 810, '#facc15'],
-            ['TAILGATE PARTY LOT', LAMBEAU_ENCLAVE.gateX, 1980, '#4ade80'],
-            ['SINGLE ENTRY GATE', LAMBEAU_ENCLAVE.gateX, LAMBEAU_ENCLAVE.maxY, '#facc15'],
-            ['NORTH JACKSON RD', LAMBEAU_APPROACH.centerX, 3460, '#94a3b8'],
+            ['LAMBEAU FIELD', LAMBEAU_ENCLAVE.gateX, LAMBEAU_ENCLAVE.stadiumRect.y + 410, '#facc15'],
+            ['TAILGATE LOT', LAMBEAU_ENCLAVE.gateX, 2760, '#4ade80'],
+            ['TITLETOWN FIELD', 1880, 1600, '#4ade80'],
+            ['PLAYGROUND & SLIDE', 1880, 2240, '#facc15'],
+            ['ARIENS HILL', 1480, 2940, '#e2e8f0'],
+            ['HY-VEE ICE RINK', 2320, 3360, '#38bdf8'],
+            ['LOMBARDI AVE HOMES', 4100, 740, '#4ade80'],
+            ['OSHKOSH SOUTH ▼', LAMBEAU_APPROACH.centerX, 5360, '#f59e0b'],
           ]
         : [
             ['LAMBEAU STADIUM ▲', 4120, 560, '#4ade80'],
@@ -2506,6 +2609,12 @@ export class HudController {
         drawPin(poi.x, poi.y, '🌭', '#fb923c', '#08101c');
       } else if (poi.kind === 'cornhole_court') {
         drawPin(poi.x, poi.y, '🎯', '#22c55e', '#08101c');
+      } else if (poi.kind === 'ariens_tubing') {
+        drawPin(poi.x, poi.y, '🛷', '#38bdf8', '#08101c');
+      } else if (poi.kind === 'titletown_skating') {
+        drawPin(poi.x, poi.y, '⛸️', '#93c5fd', '#08101c');
+      } else if (poi.kind === 'titletown_slide') {
+        drawPin(poi.x, poi.y, '🛝', '#4ade80', '#08101c');
       } else if (poi.kind === 'highway_gate') {
         if (poi.id === 'osh_poi_lambeau_north') drawPin(poi.x, poi.y, '🏈', '#22c55e', '#08101c');
         else if (poi.id === 'lam_poi_oshkosh_south') drawPin(poi.x, poi.y, 'OS', '#f59e0b', '#08101c');
@@ -3018,6 +3127,68 @@ export class HudController {
       });
       this.modalHostEl.querySelector('#cornhole-free-btn')?.addEventListener('click', (e) => {
         chGame.startMatch(0);
+        (e.currentTarget as HTMLButtonElement).blur();
+      });
+    }
+
+    const ttCanvas = this.modalHostEl.querySelector<HTMLCanvasElement>('#titletown-canvas');
+    if (ttCanvas) {
+      const cashPill = this.modalHostEl.querySelector('#tt-cash-pill');
+      const repPill = this.modalHostEl.querySelector('#tt-rep-pill');
+      const statusLine = this.modalHostEl.querySelector('#tt-status-line');
+      const syncPills = () => {
+        if (cashPill) cashPill.innerHTML = `Cash: <strong>$${Math.floor(state.player.cash).toLocaleString()}</strong>`;
+        if (repPill) repPill.innerHTML = `Street Rep: <strong>${state.streetRep.toLocaleString()}</strong>`;
+      };
+      const ttKind = this.activeTitletownKind;
+      const ttTitle =
+        ttKind === 'ariens_tubing'
+          ? 'Ariens Hill Tubing'
+          : ttKind === 'titletown_skating'
+            ? 'Hy-Vee Plaza Ice Skating'
+            : 'Titletown Playground Slide';
+
+      const ttCtrl = new TitletownMinigameController(ttCanvas, ttKind, {
+        onStatus: (txt) => {
+          if (statusLine) statusLine.textContent = txt;
+        },
+        onStartRun: (_k, wager) => {
+          if (wager > 0) {
+            const res = this.actions.onStartArcadeGame(wager);
+            syncPills();
+            if (!res.ok) {
+              if (statusLine) statusLine.textContent = res.message;
+              return false;
+            }
+          }
+          this.actions.onMinigameStart?.(ttKind);
+          return true;
+        },
+        onFinishRun: (_k, result) => {
+          this.actions.onMinigameEnd?.(ttKind, result.won);
+          const done = this.actions.onFinishArcadeGame({
+            gameTitle: ttTitle,
+            won: result.won,
+            prizeCash: result.rewardCash,
+            repGain: result.rewardRep,
+            energyGain: 15,
+          });
+          syncPills();
+          if (statusLine) statusLine.textContent = result.summary || done.message;
+        },
+      });
+      this.titletownGame = ttCtrl;
+
+      this.modalHostEl.querySelector('#tt-pass-btn')?.addEventListener('click', (e) => {
+        ttCtrl.startRun(ttKind === 'titletown_slide' ? 0 : 10);
+        (e.currentTarget as HTMLButtonElement).blur();
+      });
+      this.modalHostEl.querySelector('#tt-free-btn')?.addEventListener('click', (e) => {
+        ttCtrl.startRun(0);
+        (e.currentTarget as HTMLButtonElement).blur();
+      });
+      this.modalHostEl.querySelector('#tt-action-btn')?.addEventListener('click', (e) => {
+        ttCtrl.triggerAction();
         (e.currentTarget as HTMLButtonElement).blur();
       });
     }

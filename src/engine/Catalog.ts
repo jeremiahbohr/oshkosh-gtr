@@ -216,8 +216,8 @@ export const CITY_META: Record<
   },
   lambeau_north: {
     id: 'lambeau_north',
-    name: 'LAMBEAU NORTH',
-    subtitle: 'Stadium Bowl, Game-Day Tailgate Lot & Giant Cheesehead',
+    name: 'LAMBEAU',
+    subtitle: 'Lambeau Field, Titletown District & Green-and-Gold Tailgate Neighborhoods',
     climate: 'midwest',
     accent: '#4ade80',
   },
@@ -288,8 +288,8 @@ export const DISTRICT_META: Record<
     accent: '#facc15',
   },
   lambeau_north: {
-    name: 'LAMBEAU NORTH',
-    tagline: 'Stadium Bowl, Tailgate Lot & Giant Cheesehead',
+    name: 'LAMBEAU',
+    tagline: 'Lambeau Field, Titletown Plaza, Ariens Hill & Game-Day Tailgating',
     accent: '#4ade80',
   },
   east_lakefront: {

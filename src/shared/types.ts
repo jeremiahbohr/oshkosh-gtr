@@ -164,7 +164,10 @@ export type PoiKind =
   | 'mission_giver'
   | 'highway_gate'
   | 'cornhole_court'
-  | 'tailgate_grill';
+  | 'tailgate_grill'
+  | 'ariens_tubing'
+  | 'titletown_skating'
+  | 'titletown_slide';
 
 export interface Vec2 {
   x: number;

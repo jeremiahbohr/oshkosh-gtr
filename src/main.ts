@@ -174,7 +174,7 @@ function gamepadMenuContext(): GamepadMenuContext | null {
     const mode = hud.getModalMode();
     return {
       container: host,
-      minigame: mode === 'arcade' || mode === 'cornhole',
+      minigame: mode === 'arcade' || mode === 'cornhole' || mode === 'titletown',
       onBack: () => togglePauseMenu(),
     };
   }
@@ -204,7 +204,7 @@ function beginCityTransition(city: typeof world.city): void {
   const meta = CITY_META[city.cityId];
   const title =
     city.cityId === 'lambeau_north'
-      ? 'LOADING LAMBEAU NORTH...'
+      ? 'LOADING LAMBEAU...'
       : city.cityId === 'oshkosh'
         ? 'LOADING OSHKOSH CITY...'
         : `LOADING ${meta.name}...`;
@@ -913,7 +913,9 @@ function frame(now: number): void {
     playing: !welcome.isOpen(),
     cityId: world.city.cityId,
     interior: world.state.interior,
-    minigameOpen: hud.isModalOpen() && (modalMode === 'arcade' || modalMode === 'cornhole'),
+    minigameOpen:
+      hud.isModalOpen() &&
+      (modalMode === 'arcade' || modalMode === 'cornhole' || modalMode === 'titletown'),
   });
 
   // Left-hand 360° keyboard camera orbit (A / D or Q / C) and pitch tilt (W / S) — no mouse required!

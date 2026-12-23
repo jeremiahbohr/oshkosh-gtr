@@ -247,7 +247,7 @@ export class WelcomeScreen {
       <div class="welcome-title-layout">
         <div class="welcome-brand-block">
           <h1 class="welcome-logo">OSHKOSH GTR</h1>
-          <div class="welcome-subtitle">OSHKOSH • LAMBEAU NORTH • SAN BOHR CITY</div>
+          <div class="welcome-subtitle">OSHKOSH • LAMBEAU • SAN BOHR CITY</div>
           <p class="welcome-tagline">Fox River Drawbridge • Lake Winnebago Marina • Deb's Spare Time • Lambeau Tailgate • Bohr Bay</p>
 
           <div class="welcome-menu-stack">
@@ -490,7 +490,7 @@ export class WelcomeScreen {
               ? `<div class="creator-section">
                   <div class="creator-label">Starting City</div>
                   <div class="creator-pill-row">
-                    ${(['oshkosh', 'leonida_bay'] as const)
+                    ${(['oshkosh', 'lambeau_north', 'leonida_bay'] as const)
                       .map(
                         (cid) =>
                           `<button type="button" class="creator-pill ${this.draftCityId === cid ? 'selected' : ''}" data-city-id="${cid}">${CITY_META[cid].name}</button>`,

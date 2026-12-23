@@ -2167,7 +2167,12 @@ export class WorldSimulation {
         this.handleFreeBratGrill(events);
         return;
       }
-      if (nearbyPoi.kind === 'cornhole_court') {
+      if (
+        nearbyPoi.kind === 'cornhole_court' ||
+        nearbyPoi.kind === 'ariens_tubing' ||
+        nearbyPoi.kind === 'titletown_skating' ||
+        nearbyPoi.kind === 'titletown_slide'
+      ) {
         this.callbacks.onOpenPoiModal?.(nearbyPoi);
         return;
       }
@@ -3192,7 +3197,10 @@ export class WorldSimulation {
           poi.kind === 'lecture_hall_door' ||
           poi.kind === 'armory' ||
           poi.kind === 'cornhole_court' ||
-          poi.kind === 'tailgate_grill')
+          poi.kind === 'tailgate_grill' ||
+          poi.kind === 'ariens_tubing' ||
+          poi.kind === 'titletown_skating' ||
+          poi.kind === 'titletown_slide')
       ) {
         continue;
       }

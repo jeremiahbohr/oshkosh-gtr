@@ -831,18 +831,18 @@ export function buildOshkoshBlueprint(seed = 9202026): CityBlueprintData {
     },
   );
 
-  // Drive-through North Jackson portal -> loads dedicated modular Lambeau North Stadium District
+  // Drive-through North Jackson portal -> loads dedicated modular Lambeau & Titletown District
   pois.push({
     id: 'osh_poi_lambeau_north',
     kind: 'highway_gate',
-    name: 'NORTH JACKSON — LAMBEAU NORTH STADIUM',
-    subtitle: 'Drive North to Enter Lambeau North Stadium & Tailgate Lot',
+    name: 'NORTH JACKSON — LAMBEAU FIELD & TITLETOWN',
+    subtitle: 'Drive North to Enter Lambeau Field, Titletown District & Tailgate Lot',
     x: 4120,
     y: 760,
     radius: 74,
     color: '#4ade80',
     targetCityId: 'lambeau_north',
-    targetSpawn: { x: 2400, y: 3680, angle: -Math.PI / 2 },
+    targetSpawn: { x: 5300, y: 5060, angle: -Math.PI / 2 },
     autoTriggerOnEnter: true,
   });
 
