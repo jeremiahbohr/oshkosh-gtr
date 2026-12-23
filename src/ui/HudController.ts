@@ -36,6 +36,12 @@ import type { CityMap } from '../engine/CityMap';
 import { FOX_VALLEY_CAMPUS } from '../engine/FoxValleyCampus';
 import { LAMBEAU_APPROACH, LAMBEAU_ENCLAVE, LAMBEAU_RV_SLOTS } from '../engine/LambeauBlueprint';
 import { getTimePhaseLabel } from '../render/DayNightLighting';
+import {
+  GRAPHICS_PRESET_ORDER,
+  GRAPHICS_PRESETS,
+  type GraphicsPresetId,
+  loadGraphicsPreset,
+} from '../render/GraphicsQuality';
 import { assetUrl } from '../shared/assetUrl';
 import type {
   ContactId,
@@ -93,6 +99,7 @@ export interface HudActions {
   onCycleRadio: () => void;
   onToggleMute: () => void;
   onToggleLaneAssist: () => boolean | void;
+  onSetGraphicsPreset: (preset: GraphicsPresetId) => void;
   onShopAction: (actionId: string) => { ok: boolean; message: string };
   onSaveSlot: (slotId: string, slotName: string) => Promise<void>;
   onLoadSlot: (slotId: string) => Promise<void>;
@@ -167,6 +174,7 @@ export class HudController {
   private cachedSlots: SaveSlotSummary[] = [];
   private radioName = '91.1 THE AVENUE WI';
   private muted = false;
+  private graphicsPreset: GraphicsPresetId = loadGraphicsPreset();
 
   private toasts: ToastItem[] = [];
   private nextToastId = 1;
@@ -231,6 +239,10 @@ export class HudController {
 
   setBackendStatus(_backend: 'sqlite' | 'indexeddb'): void {
     // Player-facing HUD hides storage backend technical details.
+  }
+
+  setGraphicsPreset(id: GraphicsPresetId): void {
+    this.graphicsPreset = id;
   }
 
   showCityLoading(title: string, subtitle = 'Streaming district blocks, crowds & landmarks...'): void {
@@ -1432,6 +1444,7 @@ export class HudController {
             <div class="guide-row"><span>Lane Assist (Auto-Center)</span><kbd>L</kbd></div>
             <div class="guide-row"><span>Cycle Radio (Next / Prev)</span><kbd>R / SHIFT+R / [ ]</kbd></div>
             <div class="guide-row"><span>Toggle Weather (Clear / Rain / Snow)</span><kbd>K</kbd></div>
+            <div class="guide-row"><span>Graphics Quality (Low / Med / High / Ultra)</span><kbd>G</kbd></div>
             <div class="guide-row"><span>Phone Contacts &amp; Campaign Jobs</span><kbd>P</kbd></div>
             <div class="guide-row"><span>Full City Map &amp; Click GPS</span><kbd>M</kbd></div>
             <div class="guide-row"><span>Pause & Save Game</span><kbd>ESC</kbd></div>
@@ -1958,6 +1971,23 @@ export class HudController {
             <button class="btn" id="modal-export-save">⬇ EXPORT SAVE (.JSON)</button>
             <button class="btn btn-pink" id="modal-import-save">⬆ IMPORT SAVE (.JSON)</button>
             <input type="file" id="modal-import-save-input" accept="application/json,.json" style="display:none" />
+          </div>
+        </div>
+
+        <div class="modal-section-title">Graphics &amp; Realism</div>
+        <div style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.7);border:1px solid rgba(148,163,184,0.22)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div>
+              <div style="font-size:12px;font-weight:800;color:#f8fafc">Visual Quality Preset (${GRAPHICS_PRESETS[this.graphicsPreset].label})</div>
+              <div style="font-size:11px;color:#94a3b8">${GRAPHICS_PRESETS[this.graphicsPreset].summary}. Press [G] anytime to cycle.</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              ${GRAPHICS_PRESET_ORDER.map((pid) => {
+                const p = GRAPHICS_PRESETS[pid];
+                const active = pid === this.graphicsPreset;
+                return `<button class="btn ${active ? 'btn-pink' : ''}" data-graphics-preset="${pid}" title="${p.summary}">${p.shortTag}</button>`;
+              }).join('')}
+            </div>
           </div>
         </div>
 
@@ -2775,6 +2805,17 @@ export class HudController {
       btn.addEventListener('click', () => {
         this.actions.onToggleLaneAssist();
         this.modalFeedback = `Lane Assist ${state.drivingAssistEnabled ? 'ON (Auto-Centering)' : 'OFF (Manual Steering)'}.`;
+        this.renderModal(state);
+      });
+    });
+
+    this.modalHostEl.querySelectorAll<HTMLButtonElement>('[data-graphics-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.graphicsPreset as GraphicsPresetId | undefined;
+        if (!preset || !(preset in GRAPHICS_PRESETS)) return;
+        this.graphicsPreset = preset;
+        this.actions.onSetGraphicsPreset(preset);
+        this.modalFeedback = `Graphics Quality set to ${GRAPHICS_PRESETS[preset].label}.`;
         this.renderModal(state);
       });
     });

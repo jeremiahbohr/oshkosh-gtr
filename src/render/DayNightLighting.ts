@@ -10,6 +10,8 @@
 
 import * as THREE from 'three';
 import { clamp, lerp } from '../shared/math';
+import { type AtmosphericSkyUniforms, createAtmosphericSkyMaterial } from './AtmosphericSky';
+import type { EnvironmentProbeState } from './DynamicEnvironment';
 
 interface KeyframePalette {
   hour: number;
@@ -209,8 +211,14 @@ export function getTimePhaseLabel(timeOfDay: number): string {
 
 export class DayNightLighting {
   readonly skyTexture: THREE.CanvasTexture;
+  readonly skyMaterial: THREE.ShaderMaterial;
+  readonly skyUniforms: AtmosphericSkyUniforms;
   /** Sun disc (its soft halo is a child, so hiding this hides both). */
   readonly sunMesh: THREE.Mesh;
+  readonly currentSunDir = new THREE.Vector3(0.4, 0.7, 0.4).normalize();
+  readonly cloudTint = new THREE.Color('#ffffff');
+  cloudOpacityScale = 1.0;
+
   private readonly sunHalo: THREE.Mesh;
   private readonly sunDiscMat: THREE.MeshBasicMaterial;
   private readonly sunHaloMat: THREE.MeshBasicMaterial;
@@ -233,6 +241,9 @@ export class DayNightLighting {
   private readonly tmpKey = new THREE.Color();
   private readonly tmpHemiSky = new THREE.Color();
   private readonly tmpHemiGround = new THREE.Color();
+  private readonly nightCloudCol = new THREE.Color('#1a2744');
+  private readonly dayCloudCol = new THREE.Color('#f8fafc');
+  private readonly stormCloudCol = new THREE.Color('#475569');
 
   /** Current 0.2..1.15 scalar indicating how bright neon & headlights should glow. */
   neonStrength = 1.0;
@@ -247,6 +258,11 @@ export class DayNightLighting {
     this.skyCtx = this.skyCanvas.getContext('2d')!;
     this.skyTexture = new THREE.CanvasTexture(this.skyCanvas);
     this.skyTexture.colorSpace = THREE.SRGBColorSpace;
+
+    const skyShader = createAtmosphericSkyMaterial();
+    this.skyMaterial = skyShader.material;
+    this.skyUniforms = skyShader.uniforms;
+    this.skyUniforms.uMoonDir.value.copy(MOON_DIR);
 
     // Sun = crisp bright disc (clipped at the horizon so it really sinks out of sight)
     // inside a wide soft glow that tints the sky around it. Two additive quads, no lights.
@@ -295,17 +311,32 @@ export class DayNightLighting {
   private readonly overcastFog = new THREE.Color('#334155');
   private lastRainBlend = -1;
 
+  getEnvironmentProbeState(hour: number, rainBlend: number): EnvironmentProbeState {
+    return {
+      hour: ((hour % 24) + 24) % 24,
+      sunDir: this.currentSunDir,
+      skyTop: this.tmpTop,
+      skyMid: this.tmpMid,
+      skyHorizon: this.tmpHor,
+      groundBounce: this.tmpHemiGround,
+      sunColor: this.tmpKey,
+      cityLightLevel: this.cityLightLevel,
+      rainBlend,
+    };
+  }
+
   update(
     timeOfDay: number,
     playerX: number,
     playerZ: number,
     scene: THREE.Scene,
-    keyLight: THREE.DirectionalLight,
+    keyLight: THREE.Light & { target?: THREE.Object3D; isSunLight?: boolean },
     hemiLight: THREE.HemisphereLight,
     facadeMats: THREE.MeshStandardMaterial[],
     bloomStrengthSetter: (s: number) => void,
     rainBlend = 0,
     viewer?: THREE.Vector3,
+    animTime = 0,
   ): void {
     const h = ((timeOfDay % 24) + 24) % 24;
 
@@ -352,16 +383,17 @@ export class DayNightLighting {
       scene.fog.density = lerp(a.fogDensity, b.fogDensity, t) + rainBlend * 0.00018;
     }
     if (scene.background instanceof THREE.Color) {
-      scene.background.copy(this.tmpMid);
+      scene.background.copy(this.tmpFog);
     }
 
     // Sun path: rises over Lake Winnebago (+X east), arcs through the southern sky, sets in the west.
     const sun = sunDirectionAt(h, this.sunDir);
+    this.currentSunDir.copy(sun);
     const sunUp = smoothstep(-0.11, 0.06, sun.y); // 0 = deep twilight / night, 1 = sun clear of horizon
 
-    // Night dims the static reflection environment, so lakes, glass and roofs stop shining
-    // like daytime and the warm city lights stand out.
-    scene.environmentIntensity = lerp(0.3, 1.0, smoothstep(-0.1, 0.12, sun.y)) * (1 - rainBlend * 0.3);
+    // Dynamic IBL probe already reflects true day/night sky brightness; keep environment intensity
+    // physically balanced across clear sun, storm clouds, and midnight city lights.
+    scene.environmentIntensity = lerp(0.58, 1.05, smoothstep(-0.1, 0.14, sun.y)) * (1 - rainBlend * 0.22);
 
     // City lights switch on as the sun gets low and are fully on by early dusk; storms bring them on too.
     this.cityLightLevel = Math.max(1 - smoothstep(-0.07, 0.12, sun.y), rainBlend * 0.55);
@@ -371,13 +403,42 @@ export class DayNightLighting {
     this.lightDir.set(sun.x, lightElev, sun.z).normalize().lerp(MOON_DIR, 1 - sunUp).normalize();
     keyLight.color.copy(this.tmpKey);
     keyLight.intensity = lerp(a.keyIntensity, b.keyIntensity, t) * (1 - rainBlend * 0.52);
-    keyLight.position.set(
-      playerX + this.lightDir.x * 520,
-      this.lightDir.y * 520,
-      playerZ + this.lightDir.z * 520,
-    );
-    keyLight.target.position.set(playerX, 0, playerZ);
-    keyLight.target.updateMatrixWorld();
+    if (keyLight.isSunLight) {
+      // Three.js `SunLight` CSM defines ray direction from `position` toward origin (0, 0, 0)
+      keyLight.position.copy(this.lightDir);
+      keyLight.updateMatrixWorld();
+    } else {
+      keyLight.position.set(
+        playerX + this.lightDir.x * 520,
+        this.lightDir.y * 520,
+        playerZ + this.lightDir.z * 520,
+      );
+      if (keyLight.target) {
+        keyLight.target.position.set(playerX, 0, playerZ);
+        keyLight.target.updateMatrixWorld();
+      }
+    }
+
+    // Drive Rayleigh/Mie GPU AtmosphericSky uniforms
+    const starAlpha = lerp(a.starAlpha, b.starAlpha, t);
+    this.skyUniforms.uSunDir.value.copy(sun);
+    this.skyUniforms.uSkyTop.value.copy(this.tmpTop);
+    this.skyUniforms.uSkyMid.value.copy(this.tmpMid);
+    this.skyUniforms.uSkyHorizon.value.copy(this.tmpHor);
+    this.skyUniforms.uFogColor.value.copy(this.tmpFog);
+    this.skyUniforms.uSunColor.value.copy(this.tmpKey);
+    this.skyUniforms.uStarAlpha.value = starAlpha;
+    this.skyUniforms.uRainBlend.value = rainBlend;
+    this.skyUniforms.uTime.value = animTime;
+
+    // Realistic 3D Cumulus Cloud Deck lighting (warm coral-gold at dawn/sunset, dark navy at night, slate in rain!)
+    const dayCloudBlend = smoothstep(-0.09, 0.16, sun.y);
+    const lowSunBand = smoothstep(-0.11, 0.03, sun.y) * (1 - smoothstep(0.08, 0.42, sun.y));
+    this.cloudTint.copy(this.nightCloudCol).lerp(this.dayCloudCol, dayCloudBlend);
+    this.cloudTint.lerp(this.tmpHor, lowSunBand * 0.72);
+    this.stormCloudCol.set(this.isNighttime ? '#131d2e' : '#526275');
+    this.cloudTint.lerp(this.stormCloudCol, rainBlend * 0.82);
+    this.cloudOpacityScale = lerp(0.32, 0.88, Math.max(dayCloudBlend, rainBlend * 0.85));
 
     // Visible sun: drawn far out along the sun direction from the viewer, facing them.
     // The disc is clipped at ground level, so it visibly sinks below the horizon at sunset
@@ -415,11 +476,11 @@ export class DayNightLighting {
     }
     bloomStrengthSetter(lerp(a.bloomStrength, b.bloomStrength, t) + rainBlend * 0.06);
 
-    // Repaint procedural sky dome gradient whenever clock or weather shifts noticeably
-    if (Math.abs(h - this.lastSkyHour) > 0.04 || Math.abs(rainBlend - this.lastRainBlend) > 0.05) {
+    // Keep fallback 2D skyTexture warm if referenced anywhere else
+    if (Math.abs(h - this.lastSkyHour) > 0.25 || Math.abs(rainBlend - this.lastRainBlend) > 0.15) {
       this.lastSkyHour = h;
       this.lastRainBlend = rainBlend;
-      this.repaintSkyDome(lerp(a.starAlpha, b.starAlpha, t) * (1 - rainBlend));
+      this.repaintSkyDome(starAlpha * (1 - rainBlend));
     }
   }
 

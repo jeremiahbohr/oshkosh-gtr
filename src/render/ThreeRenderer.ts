@@ -11,9 +11,11 @@
  */
 
 import * as THREE from 'three';
+import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_PLAYER_AVATAR, isBoatVehicle, isPlaneVehicle, VEHICLE_SPECS } from '../engine/Catalog';
 import type { CityMap, RoofField } from '../engine/CityMap';
@@ -41,6 +43,16 @@ function isQuietResidentialDistrict(d: DistrictId): boolean {
 import { type AssetRegistry, CHARACTER_VARIANTS } from './AssetRegistry';
 import { CityNightLights } from './CityNightLights';
 import { DayNightLighting } from './DayNightLighting';
+import { DynamicEnvironment } from './DynamicEnvironment';
+import { applyFoliageWindShader, SHARED_FOLIAGE_WIND } from './FoliageShaders';
+import {
+  GRAPHICS_PRESETS,
+  type GraphicsPresetConfig,
+  type GraphicsPresetId,
+  loadGraphicsPreset,
+  saveGraphicsPreset,
+} from './GraphicsQuality';
+import { HalfResGTAOPass } from './HalfResGTAOPass';
 import {
   buildArcadeInterior,
   buildBoutiqueInterior,
@@ -93,12 +105,18 @@ import {
   type VehicleVisual,
 } from './VehicleBuilders';
 import {
+  applyTexturePackAnisotropy,
   type CityTexturePack,
   createCityTextures,
   createViceEnvironmentMap,
 } from './ProceduralTextures';
+import {
+  createRealisticWaterMaterial,
+  createRealisticWaterUniforms,
+} from './RealisticWater';
 import { measureRoofField } from './RoofSampler';
 import type { ThirdPersonCamera } from './ThirdPersonCamera';
+import { applyWetAsphaltShader, createWetAsphaltUniforms } from './WetAsphaltShader';
 
 /** Body drop and leg pose for Fox Valley Campus students sitting on the lawn or a bench. */
 const CAMPUS_SIT_GRASS_Y = -9.5;
@@ -203,7 +221,18 @@ export class ThreeRenderer {
 
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
+  private gtaoPass: HalfResGTAOPass | null = null;
+  private smaaPass: SMAAPass | null = null;
   private activeCamera: THREE.PerspectiveCamera | null = null;
+  private composerSamples = -1;
+  private composerPixelRatio = -1;
+
+  private qualityPreset: GraphicsPresetConfig;
+  private readonly dynamicEnv: DynamicEnvironment;
+  private readonly wetAsphaltUniforms = createWetAsphaltUniforms();
+  private readonly waterUniforms = createRealisticWaterUniforms();
+  private viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  private viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 720;
 
   private readonly vehicleVisuals = new Map<string, VehicleVisual>();
   private readonly npcVisuals = new Map<string, CharacterVisual | THREE.Group>();
@@ -278,7 +307,7 @@ export class ThreeRenderer {
   private missionBeacon!: THREE.Group;
   private gpsBeacon!: THREE.Group;
   private skyDome!: THREE.Mesh;
-  private sunKeyLight!: THREE.DirectionalLight;
+  private sunKeyLight!: SunLight;
   private hemiLight!: THREE.HemisphereLight;
   private sirenLight!: THREE.PointLight;
   private playerGlowLight!: THREE.PointLight;
@@ -318,13 +347,15 @@ export class ThreeRenderer {
     assets: AssetRegistry,
   ) {
     this.assets = assets;
+    this.qualityPreset = GRAPHICS_PRESETS[loadGraphicsPreset()];
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
     });
-    // Cap pixel ratio at 1.5x to keep high-DPI / 4K displays silky smooth at 60 FPS
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, this.qualityPreset.maxPixelRatio),
+    );
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
     // Lets the sun disc be clipped at the horizon (only materials with clippingPlanes pay for it).
@@ -336,9 +367,15 @@ export class ThreeRenderer {
     this.scene.background = new THREE.Color('#0c0720');
     this.scene.fog = new THREE.FogExp2('#170c32', 0.00032);
     this.scene.environment = createViceEnvironmentMap(this.renderer);
+    this.dynamicEnv = new DynamicEnvironment(this.renderer);
     this.scene.add(this.outdoorCityGroup, this.outdoorDynamicGroup);
 
     this.textures = createCityTextures();
+    applyTexturePackAnisotropy(
+      this.textures,
+      this.qualityPreset.anisotropy,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
     this.riverTexture = createFlowingRiverTexture();
     this.dayNight = new DayNightLighting(city.width * 0.5, city.height * 0.5);
     this.minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
@@ -348,6 +385,80 @@ export class ThreeRenderer {
     this.buildStaticCity(city);
     this.buildJonJon();
     this.buildMissionBeacon();
+  }
+
+  getGraphicsPreset(): GraphicsPresetId {
+    return this.qualityPreset.id;
+  }
+
+  getGraphicsConfig(): GraphicsPresetConfig {
+    return this.qualityPreset;
+  }
+
+  /** Hot-swaps Graphics & Realism quality preset live at runtime with zero page reload. */
+  setGraphicsPreset(id: GraphicsPresetId): GraphicsPresetConfig {
+    const cfg = GRAPHICS_PRESETS[id];
+    this.qualityPreset = cfg;
+    saveGraphicsPreset(id);
+
+    const targetDpr = Math.min(window.devicePixelRatio || 1, cfg.maxPixelRatio);
+    this.renderer.setPixelRatio(targetDpr);
+    this.renderer.setSize(this.viewportWidth, this.viewportHeight, false);
+
+    applyTexturePackAnisotropy(
+      this.textures,
+      cfg.anisotropy,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+
+    // Reallocate SunLight Cascaded Shadow Map atlas if mapSize or cascade distance changed
+    if (this.sunKeyLight) {
+      this.sunKeyLight.shadow.camera.far = cfg.shadowFar;
+      if (this.sunKeyLight.shadow.mapSize.x !== cfg.shadowMapSize) {
+        this.sunKeyLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+        if (this.sunKeyLight.shadow.map) {
+          this.sunKeyLight.shadow.map.dispose();
+          this.sunKeyLight.shadow.map = null;
+        }
+      }
+    }
+
+    // Force immediate chunk visibility refresh with new draw distance
+    this.lastCullX = Number.NaN;
+    this.lastCullZ = Number.NaN;
+
+    // Update or rebuild EffectComposer if MSAA sample count or DPR changed
+    if (
+      this.composer &&
+      (this.composerSamples !== cfg.msaaSamples || Math.abs(this.composerPixelRatio - targetDpr) > 0.001)
+    ) {
+      this.disposeComposer();
+    } else {
+      if (this.gtaoPass) {
+        this.gtaoPass.enabled = cfg.enableGtao;
+        if (cfg.enableGtao) {
+          this.gtaoPass.configureQuality(cfg.gtaoScale, cfg.gtaoSamples);
+        }
+      }
+      if (this.smaaPass) {
+        this.smaaPass.enabled = cfg.enableSmaa;
+      }
+    }
+
+    return cfg;
+  }
+
+  private disposeComposer(): void {
+    if (!this.composer) return;
+    this.gtaoPass?.dispose();
+    this.gtaoPass = null;
+    this.bloomPass?.dispose();
+    this.bloomPass = null;
+    this.smaaPass = null;
+    this.composer.renderTarget1.depthTexture?.dispose();
+    this.composer.renderTarget2.depthTexture?.dispose();
+    this.composer.dispose();
+    this.composer = null;
   }
 
   /** Current 0..1 rainstorm intensity (drives wet asphalt reflections & rain audio). */
@@ -441,10 +552,15 @@ export class ThreeRenderer {
   }
 
   resize(width: number, height: number): void {
-    this.renderer.setSize(width, height, false);
+    this.viewportWidth = Math.max(1, width);
+    this.viewportHeight = Math.max(1, height);
+    this.renderer.setSize(this.viewportWidth, this.viewportHeight, false);
     if (this.composer && this.bloomPass) {
-      this.composer.setSize(width, height);
-      this.bloomPass.setSize(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2)));
+      this.composer.setSize(this.viewportWidth, this.viewportHeight);
+      this.bloomPass.setSize(
+        Math.max(1, Math.floor(this.viewportWidth / 2)),
+        Math.max(1, Math.floor(this.viewportHeight / 2)),
+      );
     }
   }
 
@@ -717,25 +833,46 @@ export class ThreeRenderer {
         },
         this.rainBlend,
         cam.camera.position,
+        this.animTime,
+      );
+      this.dynamicEnv.update(
+        this.scene,
+        this.dayNight.getEnvironmentProbeState(state.timeOfDay, this.rainBlend),
+        this.qualityPreset.iblUpdateIntervalHours,
       );
       updateCampusWindowGlow(this.dayNight.neonStrength);
       this.nightLights.update(this.dayNight.cityLightLevel);
 
-      // Wet rain-slick sheen vs winter snow-dusted road, lawns & rooftops + falling weather
+      // Wet rain-slick sheen + world-space puddles/ripples vs winter snow-dusted roads, lawns & rooftops
+      const frostBlend = isSnowing ? this.rainBlend : 0;
+      this.wetAsphaltUniforms.uTime.value = this.animTime;
+      this.wetAsphaltUniforms.uRainBlend.value = this.rainBlend;
+      this.wetAsphaltUniforms.uSnowBlend.value = frostBlend;
+
+      this.waterUniforms.uTime.value = this.animTime;
+      this.waterUniforms.uRainBlend.value = this.rainBlend;
+      this.waterUniforms.uSnowBlend.value = frostBlend;
+      this.waterUniforms.uSunDir.value.copy(this.dayNight.currentSunDir);
+      this.waterUniforms.uEnableRipples.value = this.qualityPreset.enableWaterRipples ? 1 : 0;
+
+      SHARED_FOLIAGE_WIND.uTime.value = this.animTime;
+      SHARED_FOLIAGE_WIND.uStrength.value = this.qualityPreset.enableWindSway
+        ? 0.85 + this.rainBlend * 1.15
+        : 0;
+
       if (this.roadMat) {
         if (isSnowing) {
           this.roadMat.roughness = lerp(0.84, 0.62, this.rainBlend);
           this.roadMat.metalness = 0.12;
-          this.roadMat.envMapIntensity = lerp(0.85, 1.05, this.rainBlend);
+          this.roadMat.envMapIntensity = lerp(0.95, 1.15, this.rainBlend);
           this.roadMat.color.set('#ffffff').lerp(new THREE.Color('#dbeafe'), this.rainBlend * 0.34);
         } else {
-          this.roadMat.roughness = lerp(0.84, 0.2, this.rainBlend);
-          this.roadMat.metalness = lerp(0.14, 0.42, this.rainBlend);
-          this.roadMat.envMapIntensity = lerp(0.85, 2.35, this.rainBlend);
+          this.roadMat.roughness = lerp(0.84, 0.32, this.rainBlend);
+          this.roadMat.metalness = lerp(0.12, 0.28, this.rainBlend);
+          this.roadMat.envMapIntensity = lerp(0.95, 2.25, this.rainBlend);
           this.roadMat.color.set('#ffffff');
         }
       }
-      const frostBlend = isSnowing ? this.rainBlend : 0;
       for (const item of this.oshkoshTurfMats) {
         item.mat.color.copy(item.baseColor).lerp(new THREE.Color('#e2eef8'), frostBlend * 0.78);
       }
@@ -1188,7 +1325,7 @@ export class ThreeRenderer {
     }
     this.lastCullX = px;
     this.lastCullZ = pz;
-    const cullRadius = 2650;
+    const cullRadius = this.qualityPreset.cullRadius;
     for (const chunk of this.outdoorChunks) {
       chunk.group.visible = Math.hypot(chunk.cx - px, chunk.cz - pz) < cullRadius;
     }
@@ -1196,31 +1333,66 @@ export class ThreeRenderer {
 
   private ensureComposer(camera: THREE.PerspectiveCamera): void {
     if (this.composer && this.activeCamera === camera) return;
+    if (this.composer && this.activeCamera !== camera) {
+      this.disposeComposer();
+    }
     this.activeCamera = camera;
 
+    const cfg = this.qualityPreset;
     const size = new THREE.Vector2();
     this.renderer.getSize(size);
-    const w = Math.max(1, Math.floor(size.x / 2));
-    const h = Math.max(1, Math.floor(size.y / 2));
+    const dpr = this.renderer.getPixelRatio();
+    const effW = Math.max(1, Math.floor(size.x * dpr));
+    const effH = Math.max(1, Math.floor(size.y * dpr));
 
-    this.composer = new EffectComposer(this.renderer);
+    this.composerSamples = cfg.msaaSamples;
+    this.composerPixelRatio = dpr;
+
+    const rt1 = new THREE.WebGLRenderTarget(effW, effH, {
+      type: THREE.HalfFloatType,
+      samples: cfg.msaaSamples,
+      depthBuffer: true,
+    });
+    rt1.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+
+    this.composer = new EffectComposer(this.renderer, rt1);
+    this.composer.renderTarget2.depthTexture = new THREE.DepthTexture(effW, effH, THREE.FloatType);
+    // Normalize composer logical dimensions so addPass() doesn't double-multiply pixelRatio!
+    this.composer.setSize(Math.max(1, size.x), Math.max(1, size.y));
+
     this.composer.addPass(new RenderPass(this.scene, camera));
-    // Half-res bloom cuts post-processing fill-rate by ~75% with identically lush neon glow
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.25, 0.38, 1.08);
+
+    // Half-Res Depth-Reconstructed GTAO (0 extra scene draw calls!)
+    this.gtaoPass = new HalfResGTAOPass(
+      camera,
+      effW,
+      effH,
+      cfg.gtaoScale,
+      cfg.gtaoSamples || 8,
+    );
+    this.gtaoPass.enabled = cfg.enableGtao;
+    this.composer.addPass(this.gtaoPass);
+
+    // Half-res HDR Bloom cuts post-processing fill-rate by ~75% with lush neon/sunlight glow
+    const bw = Math.max(1, Math.floor(size.x / 2));
+    const bh = Math.max(1, Math.floor(size.y / 2));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(bw, bh), 0.25, 0.38, 1.08);
     this.composer.addPass(this.bloomPass);
+
+    // ACES Filmic tone mapping + sRGB output conversion
     this.composer.addPass(new OutputPass());
+
+    // Perceptual sRGB Subpixel Morphological Anti-Aliasing (cleans high-contrast roof/facade shimmer)
+    this.smaaPass = new SMAAPass();
+    this.smaaPass.enabled = cfg.enableSmaa;
+    this.composer.addPass(this.smaaPass);
   }
 
   private setupLightingAndSky(city: CityMap): void {
-    // Dynamic 24-hour Sky Dome following the player horizon
+    // Physical Rayleigh/Mie GPU Atmospheric Sky Dome following the player horizon
     this.skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(4000, 32, 20),
-      new THREE.MeshBasicMaterial({
-        map: this.dayNight.skyTexture,
-        side: THREE.BackSide,
-        fog: false,
-        depthWrite: false,
-      }),
+      new THREE.SphereGeometry(4000, 36, 24),
+      this.dayNight.skyMaterial,
     );
     // Drawn first as pure background, so the sun is never hidden behind the dome when flying high.
     this.skyDome.renderOrder = -10;
@@ -1231,19 +1403,19 @@ export class ThreeRenderer {
     this.hemiLight = new THREE.HemisphereLight('#c084fc', '#0ea5e9', 0.95);
     this.scene.add(this.hemiLight);
 
-    this.sunKeyLight = new THREE.DirectionalLight('#ffb8a2', 1.35);
+    // Native Three.js `SunLight` Cascaded Shadow Maps (razor-sharp near cascade + wide city far cascade!)
+    this.sunKeyLight = new SunLight('#ffb8a2', 1.35);
     this.sunKeyLight.castShadow = true;
-    this.sunKeyLight.shadow.mapSize.set(1024, 1024);
-    this.sunKeyLight.shadow.camera.near = 40;
-    this.sunKeyLight.shadow.camera.far = 1250;
-    const d = 460;
-    this.sunKeyLight.shadow.camera.left = -d;
-    this.sunKeyLight.shadow.camera.right = d;
-    this.sunKeyLight.shadow.camera.top = d;
-    this.sunKeyLight.shadow.camera.bottom = -d;
-    this.sunKeyLight.shadow.bias = -0.0005;
+    this.sunKeyLight.shadow.mapSize.set(
+      this.qualityPreset.shadowMapSize,
+      this.qualityPreset.shadowMapSize,
+    );
+    this.sunKeyLight.shadow.camera.near = 1.5;
+    this.sunKeyLight.shadow.camera.far = this.qualityPreset.shadowFar;
+    this.sunKeyLight.shadow.bias = -0.00035;
+    this.sunKeyLight.shadow.normalBias = 0.35;
+    this.sunKeyLight.shadow.radius = 1.35;
     this.scene.add(this.sunKeyLight);
-    this.scene.add(this.sunKeyLight.target);
 
     this.playerGlowLight = new THREE.PointLight('#00f0ff', 10, 140, 1.6);
     this.scene.add(this.playerGlowLight);
@@ -1347,23 +1519,15 @@ export class ThreeRenderer {
 
   private stepCloudsAndRain(px: number, pz: number, dt: number, isSnowing = false): void {
     this.cloudGroup.position.set(px, 0, pz);
-    const cloudCol = this.dayNight.isNighttime
-      ? this.rainBlend > 0.4
-        ? '#334155'
-        : '#475569'
-      : isSnowing && this.rainBlend > 0.35
-        ? '#cbd5e1'
-        : this.rainBlend > 0.4
-          ? '#64748b'
-          : '#f8fafc';
     for (const c of this.cloudSprites) {
       c.offsetX += c.speed * dt;
       if (c.offsetX > 2600) c.offsetX = -2600;
       c.sprite.position.set(c.offsetX, c.y, c.offsetZ);
-      c.mat.color.set(cloudCol);
-      c.mat.opacity = this.dayNight.isNighttime
-        ? lerp(0.32, 0.55, this.rainBlend)
-        : lerp(0.68, 0.88, this.rainBlend);
+      c.mat.color.copy(this.dayNight.cloudTint);
+      if (isSnowing && this.rainBlend > 0.35 && !this.dayNight.isNighttime) {
+        c.mat.color.lerp(new THREE.Color('#dbeafe'), 0.35);
+      }
+      c.mat.opacity = this.dayNight.cloudOpacityScale;
     }
 
     if (this.rainLines && this.rainPositions && this.rainMat) {
@@ -1430,7 +1594,9 @@ export class ThreeRenderer {
       const forestBaseMat = new THREE.MeshStandardMaterial({
         color: '#2c4c32',
         map: this.textures.grassMap,
-        roughness: 0.94,
+        normalMap: this.textures.grassNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.92,
       });
       this.oshkoshTurfMats.push({ mat: forestBaseMat, baseColor: forestBaseMat.color.clone() });
       const countryside = new THREE.Mesh(
@@ -1443,10 +1609,10 @@ export class ThreeRenderer {
 
       const urbanGroundMat = new THREE.MeshStandardMaterial({
         map: this.textures.sidewalkMap,
-        bumpMap: this.textures.sidewalkBump,
-        bumpScale: 0.6,
+        normalMap: this.textures.sidewalkNormal,
+        normalScale: new THREE.Vector2(0.65, 0.65),
         roughness: 0.72,
-        metalness: 0.12,
+        metalness: 0.08,
       });
       const mainCityPad = new THREE.Mesh(new THREE.PlaneGeometry(7460, 5620), urbanGroundMat);
       mainCityPad.rotation.x = -Math.PI / 2;
@@ -1457,7 +1623,9 @@ export class ThreeRenderer {
       const woodsMat = new THREE.MeshStandardMaterial({
         color: '#23422b',
         map: this.textures.grassMap,
-        roughness: 0.94,
+        normalMap: this.textures.grassNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughness: 0.92,
       });
       this.oshkoshTurfMats.push({ mat: woodsMat, baseColor: woodsMat.color.clone() });
       const groundsBase = new THREE.Mesh(
@@ -1473,7 +1641,13 @@ export class ThreeRenderer {
           LAMBEAU_ENCLAVE.maxX - LAMBEAU_ENCLAVE.minX,
           LAMBEAU_ENCLAVE.maxY - LAMBEAU_ENCLAVE.minY,
         ),
-        new THREE.MeshStandardMaterial({ color: '#1f2937', map: this.textures.asphaltMap, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({
+          color: '#1f2937',
+          map: this.textures.asphaltMap,
+          normalMap: this.textures.asphaltNormal,
+          normalScale: new THREE.Vector2(0.6, 0.6),
+          roughness: 0.86,
+        }),
       );
       stadiumLotPad.rotation.x = -Math.PI / 2;
       stadiumLotPad.position.set(
@@ -1489,10 +1663,10 @@ export class ThreeRenderer {
         new THREE.PlaneGeometry(urbanW, city.height + 2400),
         new THREE.MeshStandardMaterial({
           map: this.textures.sidewalkMap,
-          bumpMap: this.textures.sidewalkBump,
-          bumpScale: 0.6,
+          normalMap: this.textures.sidewalkNormal,
+          normalScale: new THREE.Vector2(0.65, 0.65),
           roughness: 0.72,
-          metalness: 0.12,
+          metalness: 0.08,
         }),
       );
       urbanGround.rotation.x = -Math.PI / 2;
@@ -1513,27 +1687,30 @@ export class ThreeRenderer {
       const beachW = city.waterStartX - city.beachStartX;
       const sand = new THREE.Mesh(
         new THREE.PlaneGeometry(beachW, city.height + 2400),
-        new THREE.MeshStandardMaterial({ map: this.textures.sandMap, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({
+          map: this.textures.sandMap,
+          normalMap: this.textures.sandNormal,
+          normalScale: new THREE.Vector2(0.5, 0.5),
+          roughness: 0.9,
+        }),
       );
       sand.rotation.x = -Math.PI / 2;
       sand.position.set(city.beachStartX + beachW / 2, 0.12, city.height / 2);
       sand.receiveShadow = true;
       out.add(sand);
 
+      const oceanMat = createRealisticWaterMaterial(
+        'ocean',
+        this.textures.waterNormalMap,
+        this.waterUniforms,
+      );
       const ocean = new THREE.Mesh(
-        new THREE.PlaneGeometry(4200, city.height + 4400),
-        new THREE.MeshPhysicalMaterial({
-          map: this.textures.oceanMap,
-          roughness: 0.16,
-          metalness: 0.45,
-          clearcoat: 0.9,
-          clearcoatRoughness: 0.12,
-          emissive: '#06203a',
-          emissiveIntensity: 0.3,
-        }),
+        new THREE.PlaneGeometry(4200, city.height + 4400, 32, 48),
+        oceanMat,
       );
       ocean.rotation.x = -Math.PI / 2;
       ocean.position.set(city.waterStartX + 2100, -0.35, city.height / 2);
+      ocean.receiveShadow = true;
       out.add(ocean);
 
       // 2b. Animated Crashing Surf Wave Ribbons rolling continuously onto Vice Beach sand!
@@ -1557,27 +1734,24 @@ export class ThreeRenderer {
     }
 
     if (city.lakes.length > 0) {
-      const lakeMat = new THREE.MeshPhysicalMaterial({
-        map: this.textures.oceanMap,
-        color: '#256c8f',
-        roughness: 0.18,
-        metalness: 0.36,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.14,
-        emissive: '#072235',
-        emissiveIntensity: 0.24,
-      });
+      const lakeMat = createRealisticWaterMaterial(
+        'lake',
+        this.textures.waterNormalMap,
+        this.waterUniforms,
+      );
       for (const lake of city.lakes) {
         if (lake.shape === 'rect') {
-          const m = new THREE.Mesh(new THREE.PlaneGeometry(lake.w, lake.h), lakeMat);
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(lake.w, lake.h, 24, 24), lakeMat);
           m.rotation.x = -Math.PI / 2;
           m.position.set(lake.x + lake.w * 0.5, 0.18, lake.y + lake.h * 0.5);
+          m.receiveShadow = true;
           out.add(m);
         } else {
-          const m = new THREE.Mesh(new THREE.CircleGeometry(1, 28), lakeMat);
+          const m = new THREE.Mesh(new THREE.CircleGeometry(1, 36), lakeMat);
           m.rotation.x = -Math.PI / 2;
           m.scale.set(lake.w * 0.5, lake.h * 0.5, 1);
           m.position.set(lake.x, 0.2, lake.y);
+          m.receiveShadow = true;
           out.add(m);
         }
       }
@@ -1585,7 +1759,12 @@ export class ThreeRenderer {
 
     // 3. Winding River (Cypress River in Bohr Bay / Fox River in Oshkosh) & Elevated Bridges
     if (city.riverPoints.length >= 2 || city.bridges.length > 0) {
-      out.add(buildCypressRiverAndBridges(city, this.riverTexture));
+      const riverMat = createRealisticWaterMaterial(
+        'river',
+        this.textures.waterNormalMap,
+        this.waterUniforms,
+      );
+      out.add(buildCypressRiverAndBridges(city, this.riverTexture, riverMat));
     }
     const drawbridgeZone = city.bridges.find((b) => b.isDrawbridge);
     if (drawbridgeZone) {
@@ -1796,8 +1975,8 @@ export class ThreeRenderer {
     const roofMat = new THREE.MeshStandardMaterial({
       color: '#525864',
       map: this.textures.concreteMap,
-      bumpMap: this.textures.concreteBump,
-      bumpScale: 0.7,
+      normalMap: this.textures.concreteNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughness: 0.88,
     });
     if (city.cityId !== 'leonida_bay') {
@@ -1806,8 +1985,8 @@ export class ThreeRenderer {
     const lobbyMat = new THREE.MeshStandardMaterial({
       color: '#4b5563',
       map: this.textures.limestoneMap,
-      bumpMap: this.textures.limestoneBump,
-      bumpScale: 0.85,
+      normalMap: this.textures.limestoneNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughness: 0.65,
       metalness: 0.14,
     });
@@ -1816,14 +1995,14 @@ export class ThreeRenderer {
         new THREE.MeshStandardMaterial({
           map: set.map,
           roughnessMap: set.roughnessMap,
-          bumpMap: set.bumpMap,
-          bumpScale: 1.5,
+          normalMap: set.normalMap,
+          normalScale: new THREE.Vector2(0.95, 0.95),
           emissiveMap: set.emissiveMap,
           emissive: '#ffe2b0',
           emissiveIntensity: 0.85,
           roughness: 0.96,
-          metalness: 0.28,
-          envMapIntensity: 1.55,
+          metalness: 0.3,
+          envMapIntensity: 1.65,
         }),
     );
 
@@ -1859,8 +2038,8 @@ export class ThreeRenderer {
     const trunkMat = new THREE.MeshStandardMaterial({
       color: '#8f755d',
       map: this.textures.palmBarkMap,
-      bumpMap: this.textures.palmBarkBump,
-      bumpScale: 0.95,
+      normalMap: this.textures.palmBarkNormal,
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughness: 0.9,
     });
     const frondMat = new THREE.MeshStandardMaterial({
@@ -1919,16 +2098,19 @@ export class ThreeRenderer {
     const roadMat = new THREE.MeshStandardMaterial({
       map: this.textures.asphaltMap,
       roughnessMap: this.textures.asphaltRoughness,
-      bumpMap: this.textures.asphaltBump,
-      bumpScale: 0.5,
+      normalMap: this.textures.asphaltNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughness: 0.84,
-      metalness: 0.14,
-      envMapIntensity: 0.85,
+      metalness: 0.12,
+      envMapIntensity: 0.95,
     });
+    applyWetAsphaltShader(roadMat, this.wetAsphaltUniforms);
     this.roadMat = roadMat;
     const marketCobbleMat = new THREE.MeshStandardMaterial({
       color: '#6b6560',
       map: this.textures.concreteMap,
+      normalMap: this.textures.concreteNormal,
+      normalScale: new THREE.Vector2(0.75, 0.75),
       roughness: 0.82,
     });
     const dashMat = new THREE.MeshBasicMaterial({ color: '#eab308' });
@@ -1940,7 +2122,9 @@ export class ThreeRenderer {
     const concreteCurbMat = new THREE.MeshStandardMaterial({
       color: '#a3aab5',
       map: this.textures.concreteMap,
-      roughness: 0.84,
+      normalMap: this.textures.concreteNormal,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.82,
     });
 
     const dummy = new THREE.Object3D();
@@ -2203,11 +2387,25 @@ export class ThreeRenderer {
   }
 
   private buildPerimeterSkyline(city: CityMap, _roofMat: THREE.MeshStandardMaterial): void {
-    // Keep scenic greenbelt trees strictly OUTSIDE the solid outer building ring (instanced: 2 draw calls!)
+    // Keep scenic greenbelt trees strictly OUTSIDE the solid outer building ring (instanced: 3 draw calls!)
     const treeTrunkMat = new THREE.MeshStandardMaterial({ color: '#4d352a', roughness: 0.9 });
-    const treeFoliageMat = new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.8 });
+    const treeFoliageMat = applyFoliageWindShader(
+      new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.8 }),
+      1.05,
+    );
+    const treeLeafCardMat = applyFoliageWindShader(
+      new THREE.MeshStandardMaterial({
+        color: '#228b42',
+        map: this.textures.leafCanopyMap,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.74,
+      }),
+      1.2,
+    );
     if (city.cityId !== 'leonida_bay') {
       this.oshkoshTurfMats.push({ mat: treeFoliageMat, baseColor: treeFoliageMat.color.clone() });
+      this.oshkoshTurfMats.push({ mat: treeLeafCardMat, baseColor: treeLeafCardMat.color.clone() });
     }
 
     const trees: Array<{ x: number; z: number; crownRadius: number }> = [];
@@ -2243,8 +2441,13 @@ export class ThreeRenderer {
 
     const trunkGeo = new THREE.CylinderGeometry(3, 4.5, 26, 6);
     const crownGeo = new THREE.DodecahedronGeometry(1, 1);
+    const leafPlaneGeo = new THREE.PlaneGeometry(1, 1);
     const trunkInst = new THREE.InstancedMesh(trunkGeo, treeTrunkMat, trees.length);
     const crownInst = new THREE.InstancedMesh(crownGeo, treeFoliageMat, trees.length);
+    const leafInst = new THREE.InstancedMesh(leafPlaneGeo, treeLeafCardMat, trees.length * 2);
+    trunkInst.castShadow = true;
+    crownInst.castShadow = true;
+    leafInst.castShadow = true;
 
     const dummy = new THREE.Object3D();
     trees.forEach((t, i) => {
@@ -2255,13 +2458,23 @@ export class ThreeRenderer {
       trunkInst.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(t.x, 32, t.z);
-      dummy.scale.setScalar(t.crownRadius);
+      dummy.scale.setScalar(t.crownRadius * 0.88);
       dummy.updateMatrix();
       crownInst.setMatrixAt(i, dummy.matrix);
+
+      const cardS = t.crownRadius * 2.25;
+      for (let k = 0; k < 2; k++) {
+        dummy.position.set(t.x, 32.5, t.z);
+        dummy.rotation.set((k === 0 ? 1 : -1) * 0.18, (k * Math.PI) / 2 + (i % 5) * 0.3, 0);
+        dummy.scale.set(cardS, cardS * 0.88, 1);
+        dummy.updateMatrix();
+        leafInst.setMatrixAt(i * 2 + k, dummy.matrix);
+      }
     });
     trunkInst.instanceMatrix.needsUpdate = true;
     crownInst.instanceMatrix.needsUpdate = true;
-    this.outdoorCityGroup.add(trunkInst, crownInst);
+    leafInst.instanceMatrix.needsUpdate = true;
+    this.outdoorCityGroup.add(trunkInst, crownInst, leafInst);
   }
 
   private buildStreetFurniture(city: CityMap): void {

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { DEFAULT_PLAYER_AVATAR } from '../engine/Catalog';
 import { clamp } from '../shared/math';
+import { applyFoliageWindShader } from './FoliageShaders';
 import type {
   Building,
   DistrictId,
@@ -1530,22 +1531,22 @@ export function buildSculptedBuilding(
       const sidingMat = new THREE.MeshStandardMaterial({
         color: '#f3efe6',
         map: textures?.stuccoMap,
-        bumpMap: textures?.stuccoBump,
-        bumpScale: 0.4,
+        normalMap: textures?.stuccoNormal,
+        normalScale: new THREE.Vector2(0.55, 0.55),
         roughness: 0.72,
       });
       const upperSidingMat = new THREE.MeshStandardMaterial({
         color: '#dde5ea',
         map: textures?.stuccoMap,
-        bumpMap: textures?.stuccoBump,
-        bumpScale: 0.35,
+        normalMap: textures?.stuccoNormal,
+        normalScale: new THREE.Vector2(0.5, 0.5),
         roughness: 0.72,
       });
       const stoneMat = new THREE.MeshStandardMaterial({
         color: '#8c8a85',
         map: textures?.limestoneMap,
-        bumpMap: textures?.limestoneBump,
-        bumpScale: 0.85,
+        normalMap: textures?.limestoneNormal,
+        normalScale: new THREE.Vector2(0.85, 0.85),
         roughness: 0.86,
       });
       const roofMat = new THREE.MeshStandardMaterial({ color: '#27303f', roughness: 0.78 });
@@ -1686,8 +1687,8 @@ export function buildSculptedBuilding(
     const bodyMat = new THREE.MeshStandardMaterial({
       color: b.primaryColor,
       map: textures?.stuccoMap,
-      bumpMap: textures?.stuccoBump,
-      bumpScale: 0.45,
+      normalMap: textures?.stuccoNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.74,
     });
     const roofMatHouse = new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.78 });
@@ -1743,14 +1744,14 @@ export function buildSculptedBuilding(
     }
   }
 
-  // 3. Marina Bay Industrial Hangar Warehouse (Tier 4 corrugated steel siding + bump + loading bays!)
+  // 3. Marina Bay Industrial Hangar Warehouse (Tier 4 corrugated steel siding + normal map + loading bays!)
   if (b.archetype === 'warehouse_industrial' || b.roofStyle === 'warehouse') {
     const whH = Math.max(44, b.height * 1.15);
     const whMat = new THREE.MeshStandardMaterial({
       color: '#94a3b8',
       map: textures?.corrugatedMetalMap,
-      bumpMap: textures?.corrugatedMetalBump,
-      bumpScale: 0.9,
+      normalMap: textures?.corrugatedMetalNormal,
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughness: 0.62,
       metalness: 0.48,
     });
@@ -1773,8 +1774,8 @@ export function buildSculptedBuilding(
       new THREE.MeshStandardMaterial({
         color: '#64748b',
         map: textures?.corrugatedMetalMap,
-        bumpMap: textures?.corrugatedMetalBump,
-        bumpScale: 0.7,
+        normalMap: textures?.corrugatedMetalNormal,
+        normalScale: new THREE.Vector2(0.8, 0.8),
         roughness: 0.58,
         metalness: 0.55,
       }),
@@ -1830,8 +1831,8 @@ export function buildSculptedBuilding(
     const retailWallMat = new THREE.MeshStandardMaterial({
       color: wallCol,
       map: textures?.stuccoMap,
-      bumpMap: textures?.stuccoBump,
-      bumpScale: 0.45,
+      normalMap: textures?.stuccoNormal,
+      normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.72,
     });
     const fasciaMat = new THREE.MeshPhysicalMaterial({
@@ -4449,6 +4450,10 @@ function addLandmarkSign(
 interface PalmSharedCache {
   shadowGeo: THREE.PlaneGeometry;
   shadowMats: WeakMap<THREE.Texture, THREE.MeshBasicMaterial>;
+  leafCardGeo: THREE.PlaneGeometry;
+  oakLeafMats: WeakMap<THREE.Texture, THREE.MeshStandardMaterial>;
+  jacarandaLeafMats: WeakMap<THREE.Texture, THREE.MeshStandardMaterial>;
+  palmPinnaeMats: WeakMap<THREE.Texture, THREE.MeshStandardMaterial>;
   parkTrunkGeo: THREE.CylinderGeometry;
   parkFoliageMat: THREE.MeshStandardMaterial;
   unitDodecaGeo: THREE.DodecahedronGeometry;
@@ -4462,34 +4467,58 @@ interface PalmSharedCache {
   pineMat: THREE.MeshStandardMaterial;
   pineConeGeo: THREE.ConeGeometry;
   palmTrunkGeos: THREE.CylinderGeometry[];
-  innerBladeGeo: THREE.BoxGeometry;
-  outerBladeGeo: THREE.BoxGeometry;
+  innerFrondGeo: THREE.PlaneGeometry;
+  outerFrondGeo: THREE.PlaneGeometry;
 }
 
 let palmSharedCache: PalmSharedCache | null = null;
 
 function getPalmSharedCache(): PalmSharedCache {
   if (!palmSharedCache) {
+    const innerFrondGeo = new THREE.PlaneGeometry(16.5, 9.8);
+    innerFrondGeo.rotateX(-Math.PI / 2);
+    const outerFrondGeo = new THREE.PlaneGeometry(15.0, 7.6);
+    outerFrondGeo.rotateX(-Math.PI / 2);
+
     palmSharedCache = {
       shadowGeo: new THREE.PlaneGeometry(36, 36),
       shadowMats: new WeakMap(),
+      leafCardGeo: new THREE.PlaneGeometry(1, 1),
+      oakLeafMats: new WeakMap(),
+      jacarandaLeafMats: new WeakMap(),
+      palmPinnaeMats: new WeakMap(),
       parkTrunkGeo: new THREE.CylinderGeometry(3.0, 4.4, 28, 7),
-      parkFoliageMat: new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.78 }),
+      parkFoliageMat: applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({ color: '#187938', roughness: 0.78 }),
+        1.05,
+      ),
       unitDodecaGeo: new THREE.DodecahedronGeometry(1, 1),
       cypressTrunkGeo: new THREE.CylinderGeometry(1.8, 2.5, 12, 6),
-      cypressMat: new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.85 }),
+      cypressMat: applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({ color: '#14532d', roughness: 0.85 }),
+        0.75,
+      ),
       cypressSpireGeo: new THREE.ConeGeometry(1, 46, 8),
       jacarandaTrunkGeo: new THREE.CylinderGeometry(2.6, 3.8, 24, 7),
-      jacarandaBloomMat: new THREE.MeshStandardMaterial({ color: '#8b5cf6', roughness: 0.76 }),
-      jacarandaBloom2Mat: new THREE.MeshStandardMaterial({ color: '#a78bfa', roughness: 0.78 }),
+      jacarandaBloomMat: applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({ color: '#8b5cf6', roughness: 0.76 }),
+        1.05,
+      ),
+      jacarandaBloom2Mat: applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({ color: '#a78bfa', roughness: 0.78 }),
+        1.1,
+      ),
       pineTrunkGeo: new THREE.CylinderGeometry(2.2, 3.2, 20, 7),
-      pineMat: new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.82 }),
+      pineMat: applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({ color: '#166534', roughness: 0.82 }),
+        0.85,
+      ),
       pineConeGeo: new THREE.ConeGeometry(1, 1, 8),
       palmTrunkGeos: [0, 1, 2].map(
         (s) => new THREE.CylinderGeometry(2.85 - s * 0.7, 3.6 - s * 0.75, 19, 7),
       ),
-      innerBladeGeo: new THREE.BoxGeometry(15, 0.8, 5.2),
-      outerBladeGeo: new THREE.BoxGeometry(13, 0.6, 3.6),
+      innerFrondGeo,
+      outerFrondGeo,
     };
   }
   return palmSharedCache;
@@ -4499,7 +4528,7 @@ function getPalmSharedCache(): PalmSharedCache {
 export function buildSculptedPalm(
   palm: PalmTree,
   trunkMat: THREE.MeshStandardMaterial,
-  frondMat: THREE.MeshStandardMaterial,
+  _frondMat: THREE.MeshStandardMaterial,
   textures: CityTexturePack,
 ): THREE.Group {
   const shared = getPalmSharedCache();
@@ -4520,19 +4549,45 @@ export function buildSculptedPalm(
   shadow.position.y = 0.44;
   group.add(shadow);
 
-  // 1. Broad lush leafy shade oak tree
+  // 1. Broad lush leafy shade oak tree (sculpted inner core + airy alpha-cutout botanical leaf boughs!)
   if (palm.kind === 'park_tree') {
     const trunk = new THREE.Mesh(shared.parkTrunkGeo, trunkMat);
     trunk.position.y = 14;
     trunk.castShadow = true;
     const crown1 = new THREE.Mesh(shared.unitDodecaGeo, shared.parkFoliageMat);
-    crown1.scale.setScalar(palm.radius * 1.15);
+    crown1.scale.setScalar(palm.radius * 0.96);
     crown1.position.set(0, 34, 0);
     crown1.castShadow = true;
     const crown2 = new THREE.Mesh(shared.unitDodecaGeo, shared.parkFoliageMat);
-    crown2.scale.setScalar(palm.radius * 0.82);
+    crown2.scale.setScalar(palm.radius * 0.72);
     crown2.position.set(7, 30, 5);
     group.add(trunk, crown1, crown2);
+
+    let oakLeafMat = shared.oakLeafMats.get(textures.leafCanopyMap);
+    if (!oakLeafMat) {
+      oakLeafMat = applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({
+          color: '#228b42',
+          map: textures.leafCanopyMap,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+        }),
+        1.2,
+      );
+      shared.oakLeafMats.set(textures.leafCanopyMap, oakLeafMat);
+    }
+    const cardSize = palm.radius * 2.25;
+    for (let k = 0; k < 4; k++) {
+      const ang = (k / 4) * Math.PI + palm.phase;
+      const card = new THREE.Mesh(shared.leafCardGeo, oakLeafMat);
+      card.scale.set(cardSize, cardSize * 0.88, 1);
+      card.position.set(Math.cos(ang) * 2.5, 33 + (k % 2) * 2.2, Math.sin(ang) * 2.5);
+      card.rotation.y = ang;
+      card.rotation.x = (k % 2 === 0 ? 1 : -1) * 0.22;
+      card.castShadow = true;
+      group.add(card);
+    }
     return group;
   }
 
@@ -4548,22 +4603,48 @@ export function buildSculptedPalm(
     return group;
   }
 
-  // 3. Flowering subtropical Jacaranda tree (striking violet-lavender blossoms!)
+  // 3. Flowering subtropical Jacaranda tree (striking violet-lavender blossoms + airy blossom cards!)
   if (palm.kind === 'jacaranda') {
     const trunk = new THREE.Mesh(shared.jacarandaTrunkGeo, trunkMat);
     trunk.position.y = 12;
     trunk.castShadow = true;
     const c1 = new THREE.Mesh(shared.unitDodecaGeo, shared.jacarandaBloomMat);
-    c1.scale.setScalar(palm.radius * 1.1);
+    c1.scale.setScalar(palm.radius * 0.94);
     c1.position.set(0, 30, 0);
     c1.castShadow = true;
     const c2 = new THREE.Mesh(shared.unitDodecaGeo, shared.jacarandaBloom2Mat);
-    c2.scale.setScalar(palm.radius * 0.85);
+    c2.scale.setScalar(palm.radius * 0.74);
     c2.position.set(-7, 27, 4);
     const c3 = new THREE.Mesh(shared.unitDodecaGeo, shared.jacarandaBloomMat);
-    c3.scale.setScalar(palm.radius * 0.75);
+    c3.scale.setScalar(palm.radius * 0.65);
     c3.position.set(6, 26, -5);
     group.add(trunk, c1, c2, c3);
+
+    let jacLeafMat = shared.jacarandaLeafMats.get(textures.leafCanopyMap);
+    if (!jacLeafMat) {
+      jacLeafMat = applyFoliageWindShader(
+        new THREE.MeshStandardMaterial({
+          color: '#a78bfa',
+          map: textures.leafCanopyMap,
+          alphaTest: 0.42,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+        }),
+        1.2,
+      );
+      shared.jacarandaLeafMats.set(textures.leafCanopyMap, jacLeafMat);
+    }
+    const cardSize = palm.radius * 2.15;
+    for (let k = 0; k < 3; k++) {
+      const ang = (k / 3) * Math.PI + palm.phase;
+      const card = new THREE.Mesh(shared.leafCardGeo, jacLeafMat);
+      card.scale.set(cardSize, cardSize * 0.85, 1);
+      card.position.set(0, 29.5 + (k % 2) * 1.6, 0);
+      card.rotation.y = ang;
+      card.rotation.x = (k % 2 === 0 ? 1 : -1) * 0.2;
+      card.castShadow = true;
+      group.add(card);
+    }
     return group;
   }
 
@@ -4607,19 +4688,39 @@ export function buildSculptedPalm(
     curZ += dz;
   }
 
-  // 7 gracefully arching palm fronds (2-segment curved blades)
-  for (let f = 0; f < 7; f++) {
-    const a = (f / 7) * Math.PI * 2 + palm.phase;
+  let pinnaeMat = shared.palmPinnaeMats.get(textures.palmFrondMap);
+  if (!pinnaeMat) {
+    pinnaeMat = applyFoliageWindShader(
+      new THREE.MeshStandardMaterial({
+        color: '#2a8046',
+        map: textures.palmFrondMap,
+        alphaTest: 0.36,
+        side: THREE.DoubleSide,
+        roughness: 0.58,
+      }),
+      1.35,
+      true,
+    );
+    shared.palmPinnaeMats.set(textures.palmFrondMap, pinnaeMat);
+  }
+
+  // 8 gracefully arching feathered alpha-cutout palm fronds swaying in the breeze
+  for (let f = 0; f < 8; f++) {
+    const a = (f / 8) * Math.PI * 2 + palm.phase;
     const frondPivot = new THREE.Group();
     frondPivot.position.set(curX, curY - 1, curZ);
     frondPivot.rotation.y = -a;
 
-    const inner = new THREE.Mesh(shared.innerBladeGeo, frondMat);
-    inner.position.set(7.5, 2.2, 0);
-    inner.rotation.z = 0.24;
-    const outer = new THREE.Mesh(shared.outerBladeGeo, frondMat);
-    outer.position.set(19.5, 0.2, 0);
-    outer.rotation.z = -0.34;
+    const droopOffset = (f % 2) * 0.11;
+    const inner = new THREE.Mesh(shared.innerFrondGeo, pinnaeMat);
+    inner.position.set(8.0, 2.3 - droopOffset * 2, 0);
+    inner.rotation.z = 0.25 - droopOffset;
+    inner.castShadow = true;
+
+    const outer = new THREE.Mesh(shared.outerFrondGeo, pinnaeMat);
+    outer.position.set(21.2, 0.1 - droopOffset * 4, 0);
+    outer.rotation.z = -0.36 - droopOffset;
+    outer.castShadow = true;
 
     frondPivot.add(inner, outer);
     group.add(frondPivot);

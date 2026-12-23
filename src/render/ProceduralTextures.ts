@@ -14,6 +14,7 @@ export interface FacadeMaterialSet {
   roughnessMap: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap: THREE.CanvasTexture;
 }
 
 export interface CityTexturePack {
@@ -21,22 +22,31 @@ export interface CityTexturePack {
   asphaltMap: THREE.CanvasTexture;
   asphaltRoughness: THREE.CanvasTexture;
   asphaltBump: THREE.CanvasTexture;
+  asphaltNormal: THREE.CanvasTexture;
   sidewalkMap: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
+  sidewalkNormal: THREE.CanvasTexture;
   boardwalkMap: THREE.CanvasTexture;
   boardwalkBump: THREE.CanvasTexture;
+  boardwalkNormal: THREE.CanvasTexture;
   brickMap: THREE.CanvasTexture;
   brickBump: THREE.CanvasTexture;
+  brickNormal: THREE.CanvasTexture;
   concreteMap: THREE.CanvasTexture;
   concreteBump: THREE.CanvasTexture;
+  concreteNormal: THREE.CanvasTexture;
   stuccoMap: THREE.CanvasTexture;
   stuccoBump: THREE.CanvasTexture;
+  stuccoNormal: THREE.CanvasTexture;
   limestoneMap: THREE.CanvasTexture;
   limestoneBump: THREE.CanvasTexture;
+  limestoneNormal: THREE.CanvasTexture;
   corrugatedMetalMap: THREE.CanvasTexture;
   corrugatedMetalBump: THREE.CanvasTexture;
+  corrugatedMetalNormal: THREE.CanvasTexture;
   palmBarkMap: THREE.CanvasTexture;
   palmBarkBump: THREE.CanvasTexture;
+  palmBarkNormal: THREE.CanvasTexture;
   carGrilleMap: THREE.CanvasTexture;
   carLicensePlateMap: THREE.CanvasTexture;
   carTireTreadMap: THREE.CanvasTexture;
@@ -54,13 +64,148 @@ export interface CityTexturePack {
   interiorWallBump: THREE.CanvasTexture;
   garageSlabMap: THREE.CanvasTexture;
   grassMap: THREE.CanvasTexture;
+  grassNormal: THREE.CanvasTexture;
   cloudTexture: THREE.CanvasTexture;
   sandMap: THREE.CanvasTexture;
+  sandNormal: THREE.CanvasTexture;
   oceanMap: THREE.CanvasTexture;
+  waterNormalMap: THREE.CanvasTexture;
+  leafCanopyMap: THREE.CanvasTexture;
+  palmFrondMap: THREE.CanvasTexture;
   skyDome: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   underglowAlpha: THREE.CanvasTexture;
   headlightGlow: THREE.CanvasTexture;
+}
+
+/**
+ * Converts a tileable grayscale height/bump canvas into a crisp wrap-safe Sobel tangent-space
+ * normal map (`THREE.NoColorSpace` linear RGB). Optionally injects subtle per-pane architectural
+ * glass warpage so skyscraper reflections shimmer organically from window to window.
+ */
+export function heightCanvasToNormalTexture(
+  heightCanvas: HTMLCanvasElement,
+  strength = 2.4,
+  repeatX = 1,
+  repeatY = 1,
+  glassPaneWarp = false,
+): THREE.CanvasTexture {
+  const w = heightCanvas.width;
+  const h = heightCanvas.height;
+  const srcCtx = heightCanvas.getContext('2d')!;
+  const src = srcCtx.getImageData(0, 0, w, h).data;
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = w;
+  outCanvas.height = h;
+  const outCtx = outCanvas.getContext('2d')!;
+  const outImg = outCtx.createImageData(w, h);
+  const dst = outImg.data;
+
+  const sampleH = (x: number, y: number): number => {
+    const wx = ((x % w) + w) % w;
+    const wy = ((y % h) + h) % h;
+    return src[(wy * w + wx) * 4] / 255;
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const tl = sampleH(x - 1, y - 1);
+      const t = sampleH(x, y - 1);
+      const tr = sampleH(x + 1, y - 1);
+      const l = sampleH(x - 1, y);
+      const c = sampleH(x, y);
+      const r = sampleH(x + 1, y);
+      const bl = sampleH(x - 1, y + 1);
+      const b = sampleH(x, y + 1);
+      const br = sampleH(x + 1, y + 1);
+
+      let dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      let dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+
+      // Subtle architectural curtain-wall glass pillow/warp inside recessed glass panes
+      if (glassPaneWarp && c < 0.22) {
+        const cellX = (x % 52) / 52 - 0.5;
+        const cellY = (y % 38) / 38 - 0.5;
+        const paneSeed = Math.sin(Math.floor(x / 52) * 12.9898 + Math.floor(y / 38) * 78.233);
+        dx += cellX * 0.08 + paneSeed * 0.032;
+        dy += cellY * 0.08 - paneSeed * 0.026;
+      }
+
+      let nx = -dx;
+      let ny = dy;
+      let nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+
+      const idx = (y * w + x) * 4;
+      dst[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      dst[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      dst[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      dst[idx + 3] = 255;
+    }
+  }
+
+  outCtx.putImageData(outImg, 0, 0);
+  const tex = new THREE.CanvasTexture(outCanvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Updates anisotropic filtering across all tiled ground, road, and facade PBR textures. */
+export function applyTexturePackAnisotropy(
+  pack: CityTexturePack,
+  anisotropy: number,
+  maxSupported = 16,
+): void {
+  const target = Math.max(1, Math.min(anisotropy, maxSupported));
+  const list: THREE.Texture[] = [
+    pack.asphaltMap,
+    pack.asphaltRoughness,
+    pack.asphaltBump,
+    pack.asphaltNormal,
+    pack.sidewalkMap,
+    pack.sidewalkBump,
+    pack.sidewalkNormal,
+    pack.boardwalkMap,
+    pack.boardwalkBump,
+    pack.boardwalkNormal,
+    pack.brickMap,
+    pack.brickBump,
+    pack.brickNormal,
+    pack.concreteMap,
+    pack.concreteBump,
+    pack.concreteNormal,
+    pack.stuccoMap,
+    pack.stuccoBump,
+    pack.stuccoNormal,
+    pack.limestoneMap,
+    pack.limestoneBump,
+    pack.limestoneNormal,
+    pack.corrugatedMetalMap,
+    pack.corrugatedMetalBump,
+    pack.corrugatedMetalNormal,
+    pack.grassMap,
+    pack.grassNormal,
+    pack.sandMap,
+    pack.sandNormal,
+    pack.waterNormalMap,
+  ];
+  for (const f of pack.facades) {
+    list.push(f.map, f.roughnessMap, f.emissiveMap, f.bumpMap, f.normalMap);
+  }
+  for (const tex of list) {
+    if (tex.anisotropy !== target) {
+      tex.anisotropy = target;
+      tex.needsUpdate = true;
+    }
+  }
 }
 
 export function createCityTextures(): CityTexturePack {
@@ -77,6 +222,8 @@ export function createCityTextures(): CityTexturePack {
   const woodPlank = createWoodPlankPack();
   const ceilingGrid = createCeilingGridPack();
   const interiorWall = createInteriorWallPack();
+  const grassMap = createTropicalGrassTexture();
+  const sandMap = createSandTexture();
 
   return {
     facades: [
@@ -203,22 +350,31 @@ export function createCityTextures(): CityTexturePack {
     asphaltMap: asphalt.map,
     asphaltRoughness: asphalt.roughness,
     asphaltBump: asphalt.bump,
+    asphaltNormal: heightCanvasToNormalTexture(asphalt.bump.image as HTMLCanvasElement, 2.2, 4, 1),
     sidewalkMap: sidewalk.map,
     sidewalkBump: sidewalk.bump,
+    sidewalkNormal: heightCanvasToNormalTexture(sidewalk.bump.image as HTMLCanvasElement, 2.6, 64, 54),
     boardwalkMap: boardwalk.map,
     boardwalkBump: boardwalk.bump,
+    boardwalkNormal: heightCanvasToNormalTexture(boardwalk.bump.image as HTMLCanvasElement, 2.8, 1, 1),
     brickMap: brick.map,
     brickBump: brick.bump,
+    brickNormal: heightCanvasToNormalTexture(brick.bump.image as HTMLCanvasElement, 3.0, 3, 3),
     concreteMap: concrete.map,
     concreteBump: concrete.bump,
+    concreteNormal: heightCanvasToNormalTexture(concrete.bump.image as HTMLCanvasElement, 2.5, 3, 2),
     stuccoMap: stucco.map,
     stuccoBump: stucco.bump,
+    stuccoNormal: heightCanvasToNormalTexture(stucco.bump.image as HTMLCanvasElement, 2.2, 2, 2),
     limestoneMap: limestone.map,
     limestoneBump: limestone.bump,
+    limestoneNormal: heightCanvasToNormalTexture(limestone.bump.image as HTMLCanvasElement, 2.8, 3, 3),
     corrugatedMetalMap: corrugated.map,
     corrugatedMetalBump: corrugated.bump,
+    corrugatedMetalNormal: heightCanvasToNormalTexture(corrugated.bump.image as HTMLCanvasElement, 3.4, 3, 2),
     palmBarkMap: palmBark.map,
     palmBarkBump: palmBark.bump,
+    palmBarkNormal: heightCanvasToNormalTexture(palmBark.bump.image as HTMLCanvasElement, 3.1, 1, 5),
     carGrilleMap: createCarGrilleTexture(),
     carLicensePlateMap: createLicensePlateTexture(),
     carTireTreadMap: createCarTireTreadTexture(),
@@ -235,10 +391,15 @@ export function createCityTextures(): CityTexturePack {
     interiorWallMap: interiorWall.map,
     interiorWallBump: interiorWall.bump,
     garageSlabMap: createGarageSlabTexture(),
-    grassMap: createTropicalGrassTexture(),
+    grassMap,
+    grassNormal: heightCanvasToNormalTexture(grassMap.image as HTMLCanvasElement, 2.4, 26, 26),
     cloudTexture: createCloudPuffTexture(),
-    sandMap: createSandTexture(),
+    sandMap,
+    sandNormal: heightCanvasToNormalTexture(sandMap.image as HTMLCanvasElement, 2.1, 8, 36),
     oceanMap: createOceanTexture(),
+    waterNormalMap: createWaterWaveNormalTexture(),
+    leafCanopyMap: createBotanicalLeafClusterTexture(),
+    palmFrondMap: createPalmFrondCutoutTexture(),
     skyDome: createViceSkyTexture(),
     contactShadow: createContactShadowTexture(),
     underglowAlpha: createUnderglowAlphaTexture(),
@@ -627,16 +788,186 @@ function createSkyscraperFacadePack(opts: FacadePackOptions): FacadeMaterialSet 
   const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   const emissiveMap = new THREE.CanvasTexture(emisCanvas);
   const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  const normalMap = heightCanvasToNormalTexture(bumpCanvas, 2.7, 1, 1, true);
 
   for (const t of [map, roughnessMap, emissiveMap, bumpMap]) {
     t.wrapS = THREE.RepeatWrapping;
     t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
   }
   map.colorSpace = THREE.SRGBColorSpace;
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
-  return { map, roughnessMap, emissiveMap, bumpMap };
+  return { map, roughnessMap, emissiveMap, bumpMap, normalMap };
+}
+
+/**
+ * Generates a tileable 256×256 multi-octave Gerstner/capillary wave tangent-space normal map
+ * for lakes, rivers, and oceans (sampled in dual counter-scrolling layers by RealisticWater).
+ */
+function createWaterWaveNormalTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const hCanvas = document.createElement('canvas');
+  hCanvas.width = S;
+  hCanvas.height = S;
+  const ctx = hCanvas.getContext('2d')!;
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+
+  const TAU = Math.PI * 2;
+  for (let y = 0; y < S; y++) {
+    const v = (y / S) * TAU;
+    for (let x = 0; x < S; x++) {
+      const u = (x / S) * TAU;
+      // Exact integer-periodic wave harmonics so wrapping across tile boundaries is 100% seamless
+      let h = 0;
+      h += Math.sin(u * 3 + v * 2) * 0.28;
+      h += Math.cos(u * 5 - v * 4 + 0.7) * 0.21;
+      h += Math.sin(u * 8 + v * 7 - 1.3) * 0.15;
+      h += Math.cos(u * 13 - v * 11 + 2.1) * 0.10;
+      h += Math.sin(u * 19 + v * 17 + 0.4) * 0.06;
+      h += Math.cos(u * 29 - v * 23 - 0.9) * 0.04;
+      const val = Math.max(0, Math.min(255, Math.round((h * 0.5 + 0.5) * 255)));
+      const idx = (y * S + x) * 4;
+      d[idx] = val;
+      d[idx + 1] = val;
+      d[idx + 2] = val;
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return heightCanvasToNormalTexture(hCanvas, 2.8, 1, 1, false);
+}
+
+/**
+ * Alpha-cutout botanical leaf cluster bough texture (`alphaTest: 0.4`) for realistic airy tree crowns.
+ * Painted in neutral bright foliage white-green variations so material `.color` can tint oaks,
+ * spring maples, evergreens, winter frost, or violet jacaranda blossoms cleanly!
+ */
+function createBotanicalLeafClusterTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, S, S);
+
+  // Thin woody twig stems radiating from center
+  ctx.strokeStyle = 'rgba(120, 110, 92, 0.92)';
+  ctx.lineWidth = 3;
+  for (let b = 0; b < 7; b++) {
+    const ang = (b / 7) * Math.PI * 2 + 0.22;
+    ctx.beginPath();
+    ctx.moveTo(128, 128);
+    ctx.quadraticCurveTo(
+      128 + Math.cos(ang + 0.18) * 52,
+      128 + Math.sin(ang + 0.18) * 52,
+      128 + Math.cos(ang) * 96,
+      128 + Math.sin(ang) * 96,
+    );
+    ctx.stroke();
+  }
+
+  // Layered individual pointed botanical leaves with sunlit edge highlight & center midrib
+  let seed = 9187;
+  const rand = (): number => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let i = 0; i < 118; i++) {
+    const r = Math.pow(rand(), 0.58) * 102;
+    const theta = rand() * Math.PI * 2;
+    const lx = 128 + Math.cos(theta) * r;
+    const ly = 128 + Math.sin(theta) * r;
+    const leafAng = theta + (rand() - 0.5) * 1.15;
+    const leafLen = 17 + rand() * 14;
+    const leafW = 7.5 + rand() * 5.5;
+    const shade = Math.round(176 + rand() * 76);
+
+    ctx.save();
+    ctx.translate(lx, ly);
+    ctx.rotate(leafAng);
+    ctx.fillStyle = `rgba(${Math.round(shade * 0.92)}, ${shade}, ${Math.round(shade * 0.88)}, 0.98)`;
+    ctx.beginPath();
+    ctx.moveTo(-leafLen * 0.45, 0);
+    ctx.quadraticCurveTo(0, -leafW, leafLen * 0.55, 0);
+    ctx.quadraticCurveTo(0, leafW, -leafLen * 0.45, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp leaf vein highlight
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-leafLen * 0.35, 0);
+    ctx.lineTo(leafLen * 0.42, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Alpha-cutout feathered tropical palm frond pinnae texture (`alphaTest: 0.38`) so palm leaves
+ * read as individual wind-feathered leaflets instead of solid rectangular boxes.
+ */
+function createPalmFrondCutoutTexture(): THREE.CanvasTexture {
+  const W = 256;
+  const H = 128;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, W, H);
+
+  // Central woody rachis spine tapering toward tip (+X)
+  ctx.fillStyle = '#c8d6a8';
+  ctx.beginPath();
+  ctx.moveTo(0, 60);
+  ctx.lineTo(W - 6, 63.2);
+  ctx.lineTo(W - 6, 64.8);
+  ctx.lineTo(0, 68);
+  ctx.closePath();
+  ctx.fill();
+
+  // 28 pairs of individual tapered palm pinnae leaflets sweeping outward & forward
+  const pairs = 28;
+  for (let i = 0; i < pairs; i++) {
+    const t = i / (pairs - 1);
+    const x0 = 6 + t * (W - 18);
+    const envelope = Math.sin(Math.pow(t, 0.65) * Math.PI * 0.96);
+    const bladeLen = 12 + envelope * 48;
+    const sweep = 10 + t * 18;
+    const shade = Math.round(192 + ((i * 19) % 54));
+
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = `rgb(${Math.round(shade * 0.88)}, ${shade}, ${Math.round(shade * 0.84)})`;
+      ctx.beginPath();
+      ctx.moveTo(x0, 64 + side * 1.5);
+      ctx.quadraticCurveTo(
+        x0 + sweep * 0.45,
+        64 + side * (bladeLen * 0.68),
+        x0 + sweep,
+        64 + side * bladeLen,
+      );
+      ctx.quadraticCurveTo(
+        x0 + sweep * 0.62 + 3.4,
+        64 + side * (bladeLen * 0.52),
+        x0 + 4.4,
+        64 + side * 1.5,
+      );
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function createWetAsphaltPack(): {

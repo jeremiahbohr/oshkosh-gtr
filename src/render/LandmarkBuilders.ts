@@ -942,28 +942,33 @@ function buildRiverRibbonGeometry(points: { x: number; y: number }[], halfWidth:
 export function buildCypressRiverAndBridges(
   city: CityMap,
   oceanTex: THREE.CanvasTexture,
+  riverWaterMaterial?: THREE.Material,
 ): THREE.Group {
   const { riverPoints, riverHalfWidth: halfWidth, bridges } = city;
   const group = new THREE.Group();
 
-  const waterMat = new THREE.MeshPhysicalMaterial({
-    map: oceanTex,
-    color: '#0e7490',
-    roughness: 0.16,
-    metalness: 0.4,
-    clearcoat: 0.9,
-    emissive: '#083344',
-    emissiveIntensity: 0.35,
-  });
-  const bankMat = new THREE.MeshStandardMaterial({ color: '#3b2f45', roughness: 0.9 });
+  const waterMat =
+    riverWaterMaterial ??
+    new THREE.MeshPhysicalMaterial({
+      map: oceanTex,
+      color: '#0e7490',
+      roughness: 0.16,
+      metalness: 0.4,
+      clearcoat: 0.9,
+      emissive: '#083344',
+      emissiveIntensity: 0.35,
+    });
+  const bankMat = new THREE.MeshStandardMaterial({ color: '#3b3734', roughness: 0.92 });
 
   // A long smooth river (the Fox River's ~180 points) is drawn as one continuous ribbon; a short
   // river of a few straight legs (Cypress River) as one overlapping strip per leg.
   if (riverPoints.length > 24) {
     const bank = new THREE.Mesh(buildRiverRibbonGeometry(riverPoints, halfWidth + 22), bankMat);
     bank.position.y = 0.18;
+    bank.receiveShadow = true;
     const channel = new THREE.Mesh(buildRiverRibbonGeometry(riverPoints, halfWidth), waterMat);
     channel.position.y = 0.24;
+    channel.receiveShadow = true;
     group.add(bank, channel);
   }
   for (let i = 0; riverPoints.length <= 24 && i < riverPoints.length - 1; i++) {
@@ -979,6 +984,7 @@ export function buildCypressRiverAndBridges(
     bank.rotation.x = -Math.PI / 2;
     bank.rotation.z = -angle;
     bank.position.set(mx, 0.18, my);
+    bank.receiveShadow = true;
     group.add(bank);
 
     // Shimmering river channel
@@ -986,6 +992,7 @@ export function buildCypressRiverAndBridges(
     channel.rotation.x = -Math.PI / 2;
     channel.rotation.z = -angle;
     channel.position.set(mx, 0.24, my);
+    channel.receiveShadow = true;
     group.add(channel);
   }
 

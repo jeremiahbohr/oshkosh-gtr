@@ -16,6 +16,7 @@ import { CITY_META, DEFAULT_STARTING_CITY, isPlaneVehicle } from './engine/Catal
 import { WorldSimulation } from './engine/WorldSimulation';
 import { parseSaveFile, SaveClient, serializeSaveFile } from './persistence/SaveClient';
 import { AssetRegistry } from './render/AssetRegistry';
+import { type GraphicsPresetId, nextGraphicsPreset } from './render/GraphicsQuality';
 import { ThirdPersonCamera } from './render/ThirdPersonCamera';
 import { ThreeRenderer } from './render/ThreeRenderer';
 import type { CityId, InputState, MissionId } from './shared/types';
@@ -78,6 +79,21 @@ function toggleLaneAssist(): void {
     'neon',
     2000,
   );
+}
+
+function applyGraphicsPreset(id: GraphicsPresetId, announce = true): void {
+  if (!renderer) return;
+  const cfg = renderer.setGraphicsPreset(id);
+  hud.setGraphicsPreset(cfg.id);
+  if (announce) {
+    hud.pushToast(`GRAPHICS: ${cfg.label} [G]`, 'neon', 2400);
+  }
+}
+
+function cycleGraphicsPreset(): void {
+  if (!renderer) return;
+  const next = nextGraphicsPreset(renderer.getGraphicsPreset(), 1);
+  applyGraphicsPreset(next, true);
 }
 
 const camera = new ThirdPersonCamera(window.innerWidth / Math.max(1, window.innerHeight));
@@ -312,6 +328,7 @@ const hud = new HudController(hudRoot, {
     hud.setRadioStatus(audio.getCurrentStation().name, muted);
   },
   onToggleLaneAssist: () => toggleLaneAssist(),
+  onSetGraphicsPreset: (preset) => applyGraphicsPreset(preset, true),
   onShopAction: (actionId) => {
     const res = world.performShopAction(actionId);
     const uiEvents = world.drainUiEvents();
@@ -632,6 +649,8 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (code === 'KeyL') {
     if (!keys.has(code)) toggleLaneAssist();
+  } else if (code === 'KeyG') {
+    if (!keys.has(code)) cycleGraphicsPreset();
   } else if (code === 'KeyV') {
     if (!keys.has(code)) cycleCameraView();
   } else if (code === 'Digit1') pendingWeaponSlot = 1;
@@ -1069,6 +1088,7 @@ async function boot(): Promise<void> {
 
   try {
     renderer = new ThreeRenderer(canvas, world.city, minimapCanvas, assets);
+    hud.setGraphicsPreset(renderer.getGraphicsPreset());
     handleResize();
     camera.updateTitleOrbit(titleFocus.x, titleFocus.y, 0);
     // Render first panoramic skyline frame before fading out splash!
