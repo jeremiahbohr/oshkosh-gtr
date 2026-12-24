@@ -894,9 +894,9 @@ export function buildSculptedVehicle(
       roughness: 0.72,
     });
 
-    // Warm oak wood-slatted flatbed floor nestled inside the recessed cargo bed!
-    const woodBed = new THREE.Mesh(new THREE.BoxGeometry(bedLen - 1.2, 0.7, wid * 0.76), oakBedMat);
-    woodBed.position.set(bedCenterX, 7.65, 0);
+    // Warm oak wood-slatted flatbed floor raised cleanly above the beveled chassis deck (y=7.9) to prevent Z-fighting!
+    const woodBed = new THREE.Mesh(new THREE.BoxGeometry(bedLen - 1.6, 0.7, wid * 0.72), oakBedMat);
+    woodBed.position.set(bedCenterX, 8.35, 0);
     bodyGroup.add(woodBed);
 
     // Raised rounded body-colored pickup bed side walls + rear tailgate with chrome handle

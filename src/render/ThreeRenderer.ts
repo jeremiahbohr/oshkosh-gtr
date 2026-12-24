@@ -1115,27 +1115,36 @@ export class ThreeRenderer {
 
       if (this.titletownRig) {
         const t = this.animTime;
-        // 1. Glide 6 Hy-Vee Plaza ice skaters smoothly around the frozen pond loop
+        // 1. Glide 10 Hy-Vee Plaza ice skaters smoothly around the compact frozen pond loop
         for (const sk of this.titletownRig.skaters) {
           const ang = t * sk.speed + sk.phase;
           const nx = sk.centerX + Math.cos(ang) * sk.radiusX;
           const nz = sk.centerZ + Math.sin(ang) * sk.radiusZ;
-          const dx = -Math.sin(ang) * sk.radiusX;
-          const dz = Math.cos(ang) * sk.radiusZ;
-          sk.root.position.set(nx, 0.85, nz);
+          const dx = -Math.sin(ang) * sk.radiusX * Math.sign(sk.speed);
+          const dz = Math.cos(ang) * sk.radiusZ * Math.sign(sk.speed);
+          sk.root.position.set(nx, 0.9, nz);
           sk.root.rotation.y = Math.atan2(dx, dz);
           sk.root.rotation.z = Math.sin(t * 2.6 + sk.phase) * 0.14;
         }
-        // 2. Swoosh 3 yellow snow tubes smoothly down Ariens Hill's curved snow slope!
+        // 2. Swoosh 3 yellow snow tubes smoothly down the Blender Ariens Hill lofted curve!
         for (const tb of this.titletownRig.tubers) {
           const u = ((t * tb.speed + tb.phase) % 1 + 1) % 1;
           const z = tb.startZ + u * (tb.endZ - tb.startZ);
-          const slopeFrac = Math.min(1, u / 0.82);
-          const y = tb.topY * Math.pow(1 - slopeFrac, 1.55) + 0.6;
-          tb.root.position.set(tb.laneX + Math.sin(u * Math.PI * 3 + tb.phase) * 6, y, z);
+          const slopeT = Math.min(1, u / 0.8);
+          const crest = tb.crestFrac ?? 0.14;
+          const y =
+            slopeT < crest
+              ? tb.topY + 0.6
+              : tb.topY * Math.pow(1 - (slopeT - crest) / (1 - crest), 1.65) + 0.6;
+          tb.root.position.set(tb.laneX + Math.sin(u * Math.PI * 3 + tb.phase) * 5, y, z);
           tb.root.rotation.y = t * 1.4 + tb.phase;
         }
-        // 3. Driveway fans chilling in folding lawn chairs raising cold beers for periodic sips!
+        // 3. Bustling Titletown plaza crowds (rink spectators, Beer Garden groups, playground kids & pickup football)
+        for (const cv of this.titletownRig.crowdVisitors) {
+          cv.root.position.y = cv.baseY + Math.abs(Math.sin(t * 2.4 + cv.phase)) * cv.bobAmp;
+          cv.root.rotation.y = cv.baseRotY + Math.sin(t * 1.15 + cv.phase) * cv.swayAmp;
+        }
+        // 4. Driveway fans chilling in folding lawn chairs raising cold beers for periodic sips!
         for (const guy of this.titletownRig.beerChairGuys) {
           const sipCycle = Math.max(0, Math.sin(t * 0.95 + guy.phase));
           const lift = Math.pow(sipCycle, 3);
@@ -1143,7 +1152,7 @@ export class ThreeRenderer {
           guy.head.rotation.x = -lift * 0.22;
           guy.head.rotation.y = Math.sin(t * 0.55 + guy.phase) * 0.22;
         }
-        // 4. Flutter Green & Gold game-day front-porch flags
+        // 5. Flutter Green & Gold game-day front-porch flags
         for (const fl of this.titletownRig.flags) {
           fl.mesh.rotation.y = Math.sin(t * 4.2 + fl.phase) * 0.22;
         }
@@ -5212,7 +5221,7 @@ export class ThreeRenderer {
       ctx.arc(
         T.iceRinkRect.x + T.iceRinkRect.w * 0.5,
         T.iceRinkRect.y + T.iceRinkRect.h * 0.5,
-        300,
+        T.iceRinkRadius,
         0,
         Math.PI * 2,
       );

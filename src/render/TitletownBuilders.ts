@@ -46,6 +46,15 @@ export interface TitletownRig {
     topY: number;
     phase: number;
     speed: number;
+    crestFrac?: number;
+  }>;
+  crowdVisitors: Array<{
+    root: THREE.Group;
+    phase: number;
+    baseY: number;
+    bobAmp: number;
+    swayAmp: number;
+    baseRotY: number;
   }>;
   beerChairGuys: Array<{
     rightArm: THREE.Group;
@@ -495,6 +504,7 @@ export function buildTitletownAndNeighborhood(
   const group = new THREE.Group();
   const skaters: TitletownRig['skaters'] = [];
   const tubers: TitletownRig['tubers'] = [];
+  const crowdVisitors: TitletownRig['crowdVisitors'] = [];
   const beerChairGuys: TitletownRig['beerChairGuys'] = [];
   const flags: TitletownRig['flags'] = [];
   const twinkleLights: THREE.MeshBasicMaterial[] = [];
@@ -507,7 +517,13 @@ export function buildTitletownAndNeighborhood(
     map: textures.sidewalkMap,
     roughness: 0.82,
   });
+  const warmPaverMat = new THREE.MeshStandardMaterial({
+    color: '#c9bfb0',
+    map: textures.sidewalkMap,
+    roughness: 0.84,
+  });
   const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#3b2b23', roughness: 0.78 });
+  const cedarMat = new THREE.MeshStandardMaterial({ color: '#9c683d', roughness: 0.72 });
   const limestoneMat = new THREE.MeshStandardMaterial({
     color: '#ddd7cb',
     map: textures.limestoneMap,
@@ -524,16 +540,29 @@ export function buildTitletownAndNeighborhood(
   const glassMat = new THREE.MeshPhysicalMaterial({
     color: '#1e3a5f',
     emissive: '#fef3c7',
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.28,
     roughness: 0.12,
     metalness: 0.18,
     clearcoat: 0.9,
   });
-  const snowMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.72 });
+  const snowMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.66 });
   const wheelMat = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.85 });
 
+  const goldGlowMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#fde047').multiplyScalar(1.95),
+  });
+  twinkleLights.push(goldGlowMat);
+  const warmWhiteGlowMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#fffbeb').multiplyScalar(1.9),
+  });
+  twinkleLights.push(warmWhiteGlowMat);
+  const fireGlowMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#fb923c').multiplyScalar(2.15),
+  });
+  twinkleLights.push(fireGlowMat);
+
   // ============================================================================
-  // 1. TITLETOWN DISTRICT BASE PLAZA & WELCOME MONUMENT
+  // 1. COMPACT, COZY TITLETOWN DISTRICT PAVED PLAZA & RIDGE ROAD MONUMENT
   // ============================================================================
   const ttBase = new THREE.Mesh(
     new THREE.PlaneGeometry(T.maxX - T.minX, T.maxY - T.minY),
@@ -544,38 +573,48 @@ export function buildTitletownAndNeighborhood(
   ttBase.receiveShadow = true;
   group.add(ttBase);
 
-  // Central promenade & Ridge Road welcome plaza pavers
-  const southPlaza = new THREE.Mesh(new THREE.PlaneGeometry(1940, 880), plazaStoneMat);
+  // Warm stone Hy-Vee Plaza & Beer Garden pedestrian square wrapping Ariens Hill, Ice Rink, Admissions & Hinterland
+  const southPlaza = new THREE.Mesh(new THREE.PlaneGeometry(1310, 1120), plazaStoneMat);
   southPlaza.rotation.x = -Math.PI / 2;
-  southPlaza.position.set(2120, 0.14, 3140);
+  southPlaza.position.set(2530, 0.14, 3010);
   southPlaza.receiveShadow = true;
   group.add(southPlaza);
 
-  const spineWalk = new THREE.Mesh(new THREE.PlaneGeometry(180, 2400), plazaStoneMat);
+  // Cozy Ridge Road promenade spine connecting Lodge Kohler, 40-Yd Dash, Titletown Sign, Hy-Vee Plaza & Hinterland
+  const spineWalk = new THREE.Mesh(new THREE.PlaneGeometry(250, 2400), warmPaverMat);
   spineWalk.rotation.x = -Math.PI / 2;
-  spineWalk.position.set(2880, 0.13, 2350);
+  spineWalk.position.set(3065, 0.13, 2350);
   spineWalk.receiveShadow = true;
   group.add(spineWalk);
 
-  // Iconic "TITLETOWN" Monument Sign facing Ridge Road & Lambeau Field!
+  // Cross-promenade walk linking Play 60 Playground, Football Field & Ridge Road
+  const midWalk = new THREE.Mesh(new THREE.PlaneGeometry(1290, 96), warmPaverMat);
+  midWalk.rotation.x = -Math.PI / 2;
+  midWalk.position.set(2530, 0.15, 2445);
+  midWalk.receiveShadow = true;
+  group.add(midWalk);
+
+  // Iconic "TITLETOWN" Monument Sign facing Ridge Road & Lambeau West Gate!
   const ttSignTex = makeSignTexture('#14532d', '#facc15', 'TITLETOWN', 'PLAYGROUND • ICE RINK • ARIENS HILL');
-  const monBase = new THREE.Mesh(new THREE.BoxGeometry(28, 12, 160), limestoneMat);
-  monBase.position.set(3165, 6, 2540);
-  const monBoard = new THREE.Mesh(new THREE.BoxGeometry(10, 38, 150), greenMat);
-  monBoard.position.set(3165, 31, 2540);
+  const monBase = new THREE.Mesh(new THREE.BoxGeometry(26, 12, 148), limestoneMat);
+  monBase.position.set(3176, 6, 2540);
+  monBase.castShadow = true;
+  const monBoard = new THREE.Mesh(new THREE.BoxGeometry(10, 36, 140), greenMat);
+  monBoard.position.set(3176, 30, 2540);
+  monBoard.castShadow = true;
   const monFaceE = new THREE.Mesh(
-    new THREE.PlaneGeometry(144, 34),
+    new THREE.PlaneGeometry(134, 32),
     new THREE.MeshBasicMaterial({ map: ttSignTex }),
   );
   monFaceE.rotation.y = Math.PI / 2;
-  monFaceE.position.set(3170.6, 31, 2540);
+  monFaceE.position.set(3181.6, 30, 2540);
   const monFaceW = monFaceE.clone();
   monFaceW.rotation.y = -Math.PI / 2;
-  monFaceW.position.x = 3159.4;
+  monFaceW.position.x = 3170.4;
   group.add(monBase, monBoard, monFaceE, monFaceW);
 
   // ============================================================================
-  // 2. TITLETOWN COMMUNITY FOOTBALL FIELD + TITLETOWNHOMES + LODGE KOHLER + HINTERLAND
+  // 2. COMMUNITY FOOTBALL FIELD + BLENDER TITLETOWNHOMES + LODGE KOHLER + HINTERLAND
   // ============================================================================
   const ff = T.footballFieldRect;
   const fieldMesh = new THREE.Mesh(
@@ -588,98 +627,95 @@ export function buildTitletownAndNeighborhood(
   group.add(fieldMesh);
 
   // Yellow NFL Goalposts at West & East Endzones
-  for (const gx of [ff.x + 28, ff.x + ff.w - 28]) {
+  for (const gx of [ff.x + 24, ff.x + ff.w - 24]) {
     const gz = ff.y + ff.h * 0.5;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 22, 8), goldMat);
-    post.position.set(gx, 11, gz);
-    const cross = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 46, 8), goldMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.7, 20, 8), goldMat);
+    post.position.set(gx, 10, gz);
+    const cross = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 42, 8), goldMat);
     cross.rotation.x = Math.PI / 2;
-    cross.position.set(gx, 22, gz);
-    const upL = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 38, 8), goldMat);
-    upL.position.set(gx, 41, gz - 23);
+    cross.position.set(gx, 20, gz);
+    const upL = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 34, 8), goldMat);
+    upL.position.set(gx, 37, gz - 21);
     const upR = upL.clone();
-    upR.position.z = gz + 23;
+    upR.position.z = gz + 21;
     group.add(post, cross, upL, upR);
   }
 
-  // Modern 3-Story TitletownHomes Row overlooking the north side of the field (photo-1.jpg!)
+  // Blender 4.0 Contemporary 3-Story TitletownHomes Row overlooking Football Field!
   const th = T.townhomesRect;
-  const thUnitCount = 7;
-  const thUnitW = th.w / thUnitCount;
-  const thWhiteMat = new THREE.MeshStandardMaterial({ color: '#e8eaee', roughness: 0.65 });
-  const thDarkMat = new THREE.MeshStandardMaterial({ color: '#2b323d', roughness: 0.68 });
-  for (let i = 0; i < thUnitCount; i++) {
-    const ux = th.x + thUnitW * (i + 0.5);
-    const uz = th.y + th.h * 0.5;
-    const unit = new THREE.Mesh(
-      new THREE.BoxGeometry(thUnitW - 10, 74, th.h - 14),
-      i % 2 === 0 ? thWhiteMat : thDarkMat,
-    );
-    unit.position.set(ux, 37, uz);
-    unit.castShadow = true;
-    unit.receiveShadow = true;
-    const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(thUnitW - 6, 5, th.h - 8), thDarkMat);
-    roofTrim.position.set(ux, 76, uz);
-    const winBand1 = new THREE.Mesh(new THREE.BoxGeometry(thUnitW - 34, 16, 3), glassMat);
-    winBand1.position.set(ux, 24, uz + (th.h - 14) * 0.5 + 0.5);
-    const winBand2 = winBand1.clone();
-    winBand2.position.y = 52;
-    group.add(unit, roofTrim, winBand1, winBand2);
+  const thCx = th.x + th.w * 0.5;
+  const thCz = th.y + th.h * 0.5;
+  const thGlb = assets?.cloneTitletownAsset('titletown_townhomes', th.w, th.h, 106, 0);
+  if (thGlb) {
+    thGlb.position.set(thCx, 0, thCz);
+    group.add(thGlb);
+  } else {
+    const fallbackTh = new THREE.Mesh(new THREE.BoxGeometry(th.w, 82, th.h), limestoneMat);
+    fallbackTh.position.set(thCx, 41, thCz);
+    group.add(fallbackTh);
   }
 
-  // Lodge Kohler (NE Titletown corner facing Lambeau Field)
+  // Blender 4.0 Lodge Kohler Boutique Hotel (NE Titletown corner facing Lambeau Field!)
   const lk = T.lodgeKohlerRect;
   const lkCx = lk.x + lk.w * 0.5;
   const lkCz = lk.y + lk.h * 0.5;
-  const lkBody = new THREE.Mesh(new THREE.BoxGeometry(lk.w, 126, lk.h), limestoneMat);
-  lkBody.position.set(lkCx, 63, lkCz);
-  lkBody.castShadow = true;
-  lkBody.receiveShadow = true;
-  const lkCrown = new THREE.Mesh(new THREE.BoxGeometry(lk.w + 14, 10, lk.h + 14), darkWoodMat);
-  lkCrown.position.set(lkCx, 130, lkCz);
-  const lkGlass = new THREE.Mesh(new THREE.BoxGeometry(lk.w + 3, 86, lk.h - 46), glassMat);
-  lkGlass.position.set(lkCx, 64, lkCz);
-  const lkSignTex = makeSignTexture('#1e293b', '#facc15', 'LODGE KOHLER', 'TITLETOWN LUXURY HOTEL');
+  const lkH = 164;
+  const lkGlb = assets?.cloneTitletownAsset('titletown_lodge_kohler', lk.w, lk.h, lkH, 0);
+  if (lkGlb) {
+    lkGlb.position.set(lkCx, 0, lkCz);
+    group.add(lkGlb);
+  } else {
+    const fallbackLk = new THREE.Mesh(new THREE.BoxGeometry(lk.w, lkH, lk.h), limestoneMat);
+    fallbackLk.position.set(lkCx, lkH * 0.5, lkCz);
+    group.add(fallbackLk);
+  }
+  // Crisp LODGE KOHLER architectural sign facing Ridge Road & Lambeau
+  const lkSignTex = makeSignTexture('#1e293b', '#facc15', 'LODGE KOHLER', 'TITLETOWN BOUTIQUE HOTEL');
   const lkSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(180, 42),
+    new THREE.PlaneGeometry(150, 34),
     new THREE.MeshBasicMaterial({ map: lkSignTex }),
   );
   lkSign.rotation.y = Math.PI / 2;
-  lkSign.position.set(lkCx + lk.w * 0.5 + 2, 112, lkCz);
-  group.add(lkBody, lkCrown, lkGlass, lkSign);
+  lkSign.position.set(lkCx + lk.w * 0.44 + 4, lkH * 0.82, lkCz);
+  group.add(lkSign);
 
-  // Hinterland Brewery & Taproom (SE Titletown corner facing Ridge Rd)
+  // Blender 4.0 Hinterland Craft Brewery & Taproom (SE Titletown corner beside Hy-Vee Plaza!)
   const hb = T.hinterlandRect;
   const hbCx = hb.x + hb.w * 0.5;
   const hbCz = hb.y + hb.h * 0.5;
-  const hbBody = new THREE.Mesh(new THREE.BoxGeometry(hb.w, 66, hb.h), brickMat);
-  hbBody.position.set(hbCx, 33, hbCz);
-  hbBody.castShadow = true;
-  hbBody.receiveShadow = true;
-  const hbRoof = new THREE.Mesh(new THREE.BoxGeometry(hb.w + 16, 8, hb.h + 16), darkIronMat);
-  hbRoof.position.set(hbCx, 69, hbCz);
-  const hbWindow = new THREE.Mesh(new THREE.BoxGeometry(hb.w + 3, 28, hb.h - 60), glassMat);
-  hbWindow.position.set(hbCx, 26, hbCz);
-  const hbSignTex = makeSignTexture('#291d18', '#f59e0b', 'HINTERLAND', 'CRAFT BREWERY & WOOD-FIRED GRILL');
-  const hbSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(175, 42),
+  const hbH = 114;
+  const hbGlb = assets?.cloneTitletownAsset('titletown_hinterland', hb.w, hb.h, hbH, 0);
+  if (hbGlb) {
+    hbGlb.position.set(hbCx, 0, hbCz);
+    group.add(hbGlb);
+  } else {
+    const fallbackHb = new THREE.Mesh(new THREE.BoxGeometry(hb.w, hbH, hb.h), brickMat);
+    fallbackHb.position.set(hbCx, hbH * 0.5, hbCz);
+    group.add(fallbackHb);
+  }
+  const hbSignTex = makeSignTexture('#291d18', '#f59e0b', 'HINTERLAND', 'CRAFT BREWERY • WOOD-FIRED GRILL');
+  const hbSignE = new THREE.Mesh(
+    new THREE.PlaneGeometry(148, 34),
     new THREE.MeshBasicMaterial({ map: hbSignTex }),
   );
-  hbSign.rotation.y = Math.PI / 2;
-  hbSign.position.set(hbCx + hb.w * 0.5 + 2.5, 52, hbCz);
-  group.add(hbBody, hbRoof, hbWindow, hbSign);
+  hbSignE.rotation.y = Math.PI / 2;
+  hbSignE.position.set(hbCx + hb.w * 0.49 + 2, hbH * 0.62, hbCz);
+  const hbSignW = hbSignE.clone();
+  hbSignW.rotation.y = -Math.PI / 2;
+  hbSignW.position.x = hbCx - hb.w * 0.49 - 2;
+  group.add(hbSignE, hbSignW);
 
   // ============================================================================
-  // 3. PLAY 60 / TITLETOWN PLAYGROUND, SWISS-CHEESE CLIMBERS, 40-YARD DASH & SLIDE TOWER
+  // 3. BLENDER 4.0 PLAY 60 PLAYGROUND, S-CURVE SPEED SLIDE TOWER & 40-YARD DASH
   // ============================================================================
   const pg = T.playgroundRect;
   const pgCx = pg.x + pg.w * 0.5;
   const pgCz = pg.y + pg.h * 0.5;
 
-  // Rubberized green, gold & terracotta play pads (photo-1.jpg!)
+  // Cushioned Green, Gold & Terracotta Playground Turf Surfacing
   const pgPadGreen = new THREE.Mesh(
     new THREE.PlaneGeometry(pg.w, pg.h),
-    new THREE.MeshStandardMaterial({ color: '#3b8c60', roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: '#378259', roughness: 0.88 }),
   );
   pgPadGreen.rotation.x = -Math.PI / 2;
   pgPadGreen.position.set(pgCx, 0.2, pgCz);
@@ -687,109 +723,39 @@ export function buildTitletownAndNeighborhood(
   group.add(pgPadGreen);
 
   const pgGoldInlay = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, 320),
-    new THREE.MeshStandardMaterial({ color: '#e5b935', roughness: 0.86 }),
+    new THREE.PlaneGeometry(290, 260),
+    new THREE.MeshStandardMaterial({ color: '#e2b636', roughness: 0.86 }),
   );
   pgGoldInlay.rotation.x = -Math.PI / 2;
-  pgGoldInlay.position.set(pgCx + 210, 0.25, pgCz + 30);
+  pgGoldInlay.position.set(pgCx + 175, 0.25, pgCz + 12);
   const pgTerraInlay = new THREE.Mesh(
-    new THREE.CircleGeometry(170, 22),
-    new THREE.MeshStandardMaterial({ color: '#b86246', roughness: 0.88 }),
+    new THREE.CircleGeometry(142, 22),
+    new THREE.MeshStandardMaterial({ color: '#b56045', roughness: 0.88 }),
   );
   pgTerraInlay.rotation.x = -Math.PI / 2;
-  pgTerraInlay.position.set(pgCx - 280, 0.25, pgCz - 20);
+  pgTerraInlay.position.set(pgCx - 210, 0.25, pgCz - 10);
   group.add(pgGoldInlay, pgTerraInlay);
 
-  // Iconic Giant Swiss-Cheese Climbing Walls (photo-1.jpg left side!)
-  const cheeseMat = new THREE.MeshStandardMaterial({ color: '#e8b930', roughness: 0.58 });
-  const cheeseHoleMat = new THREE.MeshStandardMaterial({ color: '#8f6510', roughness: 0.8 });
-  for (const [cx, cz, rot] of [
-    [pg.x + 220, pgCz - 60, 0.28],
-    [pg.x + 350, pgCz + 80, -0.35],
-    [pg.x + 470, pgCz - 90, 0.15],
-  ] as Array<[number, number, number]>) {
-    const cw = new THREE.Group();
-    cw.position.set(cx, 0, cz);
-    cw.rotation.y = rot;
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(64, 34, 8), cheeseMat);
-    slab.position.y = 17;
-    slab.castShadow = true;
-    cw.add(slab);
-    for (const [hx, hy, hr] of [
-      [-18, 22, 5.2],
-      [6, 13, 6.2],
-      [20, 25, 4.4],
-    ]) {
-      const hole = new THREE.Mesh(new THREE.CylinderGeometry(hr, hr, 9.2, 10), cheeseHoleMat);
-      hole.rotation.x = Math.PI / 2;
-      hole.position.set(hx, hy, 0);
-      cw.add(hole);
-    }
-    group.add(cw);
+  // Mount Sculpted Blender 4.0 Play 60 Playground (Speed Slide Tower + S-Curve Chute + Swiss Cheese + Football Arches)
+  const pgGlb = assets?.cloneTitletownAsset('titletown_playground', 690, 515, 118, 0);
+  if (pgGlb) {
+    pgGlb.position.set(pgCx, 0.24, pgCz - 14);
+    group.add(pgGlb);
+  } else {
+    const fallbackPg = new THREE.Mesh(new THREE.BoxGeometry(120, 68, 120), goldMat);
+    fallbackPg.position.set(pgCx, 34, pgCz);
+    group.add(fallbackPg);
   }
-
-  // Football-inspired monkey bars & arched climbing frames (photo-1.jpg bottom right!)
-  for (let i = 0; i < 4; i++) {
-    const ax = pgCx + 110 + i * 74;
-    const az = pgCz + 160;
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(24, 2.2, 8, 16, Math.PI), goldMat);
-    arch.position.set(ax, 2, az);
-    arch.rotation.y = i % 2 === 0 ? 0.25 : -0.25;
-    arch.castShadow = true;
-    group.add(arch);
-  }
-
-  // PLAYGROUND SPEED SLIDE TOWER (Interactive POI at 1960, 2280!)
-  const slideTower = new THREE.Group();
-  slideTower.position.set(1960, 0, 2200);
-  const deckH = 44;
-  for (const sx of [-22, 22]) {
-    for (const sz of [-22, 22]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, deckH + 22, 8), greenMat);
-      leg.position.set(sx, (deckH + 22) * 0.5, sz);
-      leg.castShadow = true;
-      slideTower.add(leg);
-    }
-  }
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(52, 4, 52), goldMat);
-  deck.position.y = deckH;
-  deck.castShadow = true;
-  const canopy = new THREE.Mesh(new THREE.ConeGeometry(42, 18, 4), greenMat);
-  canopy.rotation.y = Math.PI / 4;
-  canopy.position.y = deckH + 30;
-  canopy.castShadow = true;
-  // Climb stairs on back (-Z)
-  for (let st = 0; st < 8; st++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(20, 2.5, 6), darkIronMat);
-    step.position.set(0, 4 + st * 5.2, -26 - (7 - st) * 5.5);
-    slideTower.add(step);
-  }
-  // Sweeping Speed Slide Chute descending south (+Z) straight to the POI pad!
-  const chuteMat = new THREE.MeshStandardMaterial({
-    color: '#facc15',
-    roughness: 0.22,
-    metalness: 0.18,
-  });
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(18, 3.5, 96), chuteMat);
-  chute.position.set(0, deckH * 0.52, 60);
-  chute.rotation.x = 0.48;
-  chute.castShadow = true;
-  for (const railSide of [-9.5, 9.5]) {
-    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8, 96), greenMat);
-    sideRail.position.set(railSide, deckH * 0.52 + 3.2, 60);
-    sideRail.rotation.x = 0.48;
-    slideTower.add(sideRail);
-  }
+  // Crisp Play 60 Speed Slide landing mat right at the POI (2300, 2320)
   const slideLanding = new THREE.Mesh(
-    new THREE.PlaneGeometry(54, 54),
+    new THREE.PlaneGeometry(62, 54),
     new THREE.MeshStandardMaterial({ color: '#15803d', roughness: 0.85 }),
   );
   slideLanding.rotation.x = -Math.PI / 2;
-  slideLanding.position.set(0, 0.35, 112);
-  slideTower.add(deck, canopy, chute, slideLanding);
-  group.add(slideTower);
+  slideLanding.position.set(2300, 0.29, 2320);
+  group.add(slideLanding);
 
-  // 40-Yard Dash Timed Turf Track (photo-1.jpg right edge!)
+  // 40-Yard Dash Timed Turf Track tucked snugly between Playground & Ridge Road Promenade!
   const dt = T.dashTrackRect;
   const dashMesh = new THREE.Mesh(
     new THREE.PlaneGeometry(dt.w, dt.h),
@@ -798,122 +764,128 @@ export function buildTitletownAndNeighborhood(
   dashMesh.rotation.x = -Math.PI / 2;
   dashMesh.position.set(dt.x + dt.w * 0.5, 0.24, dt.y + dt.h * 0.5);
   group.add(dashMesh);
-  // Start & Finish timing gates
-  for (const gz of [dt.y + 20, dt.y + dt.h - 20]) {
-    const gL = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 28, 8), darkIronMat);
-    gL.position.set(dt.x + 8, 14, gz);
+  for (const gz of [dt.y + 18, dt.y + dt.h - 18]) {
+    const gL = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.0, 26, 8), darkIronMat);
+    gL.position.set(dt.x + 8, 13, gz);
     const gR = gL.clone();
     gR.position.x = dt.x + dt.w - 8;
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(dt.w, 6, 4), greenMat);
-    bar.position.set(dt.x + dt.w * 0.5, 28, gz);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(dt.w, 5.5, 4), greenMat);
+    bar.position.set(dt.x + dt.w * 0.5, 26, gz);
     group.add(gL, gR, bar);
   }
 
   // ============================================================================
-  // 4. HY-VEE PLAZA ICE SKATING RINK, GIANT GOLDEN HOLIDAY TREE & WINTER LIGHTS (photo-2.jpg!)
+  // 4. COZY HY-VEE PLAZA ICE SKATING RINK, GIANT GOLDEN TREE & BLENDER PAVILION/BEER GARDEN
   // ============================================================================
   const ir = T.iceRinkRect;
-  const irCx = ir.x + ir.w * 0.5;
-  const irCz = ir.y + ir.h * 0.5;
+  const irCx = ir.x + ir.w * 0.5; // 2650
+  const irCz = ir.y + ir.h * 0.5; // 2770
+  const rinkR = T.iceRinkRadius; // 215 (compact & intimate!)
   const iceMat = new THREE.MeshPhysicalMaterial({
     color: '#e0f2fe',
     map: makeIceTexture(),
     roughness: 0.08,
     metalness: 0.06,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.85,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.9,
   });
 
-  // Main ice skating oval pond + curb border
-  const icePond = new THREE.Mesh(new THREE.CylinderGeometry(310, 310, 0.8, 36), iceMat);
-  icePond.scale.set(1.06, 1, 1.04);
-  icePond.position.set(irCx, 0.42, irCz);
+  // Low limestone curb rim + glossy reflective ice pond
+  const rinkCurb = new THREE.Mesh(new THREE.CylinderGeometry(rinkR + 12, rinkR + 14, 1.4, 36), limestoneMat);
+  rinkCurb.scale.set(1.04, 1, 1.02);
+  rinkCurb.position.set(irCx, 0.25, irCz);
+  rinkCurb.receiveShadow = true;
+  const icePond = new THREE.Mesh(new THREE.CylinderGeometry(rinkR, rinkR, 0.9, 36), iceMat);
+  icePond.scale.set(1.04, 1, 1.02);
+  icePond.position.set(irCx, 0.52, irCz);
   icePond.receiveShadow = true;
-  group.add(icePond);
+  group.add(rinkCurb, icePond);
 
-  // Curved black metal perimeter rink handrails (photo-2.jpg!)
+  // Curved black iron perimeter rink handrails with open skate-entry gate facing south!
   const railSegs = 28;
   for (let i = 0; i < railSegs; i++) {
     const a0 = (i / railSegs) * Math.PI * 2;
     const a1 = ((i + 1) / railSegs) * Math.PI * 2;
-    // Leave clean skate-entry gate gap on the south side near Admissions!
-    if (a0 > 1.35 && a0 < 1.82) continue;
-    const x0 = irCx + Math.cos(a0) * 332;
-    const z0 = irCz + Math.sin(a0) * 326;
-    const x1 = irCx + Math.cos(a1) * 332;
-    const z1 = irCz + Math.sin(a1) * 326;
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 10, 6), darkIronMat);
-    post.position.set(x0, 5, z0);
+    if (a0 > 1.32 && a0 < 1.84) continue;
+    const rx = rinkR + 11;
+    const rz = rinkR + 7;
+    const x0 = irCx + Math.cos(a0) * rx;
+    const z0 = irCz + Math.sin(a0) * rz;
+    const x1 = irCx + Math.cos(a1) * rx;
+    const z1 = irCz + Math.sin(a1) * rz;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 9.5, 6), darkIronMat);
+    post.position.set(x0, 4.75, z0);
     const segLen = Math.hypot(x1 - x0, z1 - z0);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 1.2, 1.2), darkIronMat);
-    bar.position.set((x0 + x1) * 0.5, 9.6, (z0 + z1) * 0.5);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(segLen, 1.15, 1.15), darkIronMat);
+    bar.position.set((x0 + x1) * 0.5, 9.2, (z0 + z1) * 0.5);
     bar.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
     group.add(post, bar);
   }
 
-  // Snowy Center Island + Giant Sparkling Golden-Lit Holiday Pine Tree (photo-2.jpg!)
-  const island = new THREE.Mesh(new THREE.CylinderGeometry(74, 80, 4, 20), snowMat);
-  island.position.set(irCx - 90, 2, irCz - 40);
+  // Snowy Center Island + Giant Sparkling Golden-Lit Holiday Pine Tree!
+  const islandX = irCx - 54;
+  const islandZ = irCz - 26;
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(52, 58, 3.8, 20), snowMat);
+  island.position.set(islandX, 2, islandZ);
   island.receiveShadow = true;
   group.add(island);
 
   const treeGroup = new THREE.Group();
-  treeGroup.position.set(irCx - 90, 4, irCz - 40);
-  const pineTrunk = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 18, 8), darkWoodMat);
-  pineTrunk.position.y = 9;
+  treeGroup.position.set(islandX, 3.8, islandZ);
+  const pineTrunk = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 6.2, 16, 8), darkWoodMat);
+  pineTrunk.position.y = 8;
   treeGroup.add(pineTrunk);
-  const goldGlowMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#fde047').multiplyScalar(1.9),
-  });
-  twinkleLights.push(goldGlowMat);
-  const warmWhiteGlowMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color('#fffbeb').multiplyScalar(1.85),
-  });
-  twinkleLights.push(warmWhiteGlowMat);
   const pineLeafMat = new THREE.MeshStandardMaterial({
     color: '#184e2e',
     emissive: '#f59e0b',
-    emissiveIntensity: 0.36,
-    roughness: 0.72,
+    emissiveIntensity: 0.4,
+    roughness: 0.7,
   });
   for (let tier = 0; tier < 5; tier++) {
-    const r = 42 - tier * 7.5;
-    const h = 24 - tier * 2;
-    const ty = 20 + tier * 14.5;
+    const r = 36 - tier * 6.4;
+    const h = 22 - tier * 1.8;
+    const ty = 18 + tier * 13.5;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 12), pineLeafMat);
     cone.position.y = ty;
     cone.castShadow = true;
     treeGroup.add(cone);
-    // Sparkling golden light rings wrapping the tree
-    for (let li = 0; li < 10; li++) {
-      const la = (li / 10) * Math.PI * 2 + tier * 0.5;
+    for (let li = 0; li < 12; li++) {
+      const la = (li / 12) * Math.PI * 2 + tier * 0.45;
       const bulb = new THREE.Mesh(
-        new THREE.SphereGeometry(1.9, 6, 5),
+        new THREE.SphereGeometry(1.75, 6, 5),
         li % 2 === 0 ? goldGlowMat : warmWhiteGlowMat,
       );
       bulb.position.set(Math.cos(la) * (r * 0.78), ty - h * 0.18, Math.sin(la) * (r * 0.78));
       treeGroup.add(bulb);
     }
   }
-  const starTop = new THREE.Mesh(new THREE.OctahedronGeometry(6.5, 0), goldGlowMat);
-  starTop.position.y = 94;
+  const starTop = new THREE.Mesh(new THREE.OctahedronGeometry(6.0, 0), goldGlowMat);
+  starTop.position.y = 86;
   treeGroup.add(starTop);
   group.add(treeGroup);
 
-  // Illuminated White-Lit Winter Trees lining Hy-Vee Plaza (photo-2.jpg!)
-  for (let ti = 0; ti < 7; ti++) {
-    const tx = irCx - 290 + ti * 102;
-    const tz = ir.y - 26;
+  // Illuminated White-Lit Winter Trees tightly framing Hy-Vee Plaza!
+  const litTreeCoords: Array<[number, number]> = [
+    [2435, 2505],
+    [2530, 2495],
+    [2640, 2495],
+    [2750, 2495],
+    [2855, 2505],
+    [2935, 2610],
+    [2935, 2760],
+    [2935, 2915],
+  ];
+  for (const [tx, tz] of litTreeCoords) {
     const litTree = new THREE.Group();
     litTree.position.set(tx, 0, tz);
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.4, 18, 6), darkWoodMat);
-    tr.position.y = 9;
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 16, 6), darkWoodMat);
+    tr.position.y = 8;
     litTree.add(tr);
     for (let b = 0; b < 5; b++) {
       const ba = (b / 5) * Math.PI * 2;
-      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.5, 22, 6), warmWhiteGlowMat);
-      br.position.set(Math.cos(ba) * 6, 24, Math.sin(ba) * 6);
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.35, 19, 6), warmWhiteGlowMat);
+      br.position.set(Math.cos(ba) * 5.2, 21.5, Math.sin(ba) * 5.2);
       br.rotation.z = -Math.cos(ba) * 0.45;
       br.rotation.x = Math.sin(ba) * 0.45;
       litTree.add(br);
@@ -921,224 +893,457 @@ export function buildTitletownAndNeighborhood(
     group.add(litTree);
   }
 
-  // 6 Animated 3D Ice Skaters smoothly gliding around the rink!
-  const skaterCoats = ['#dc2626', '#15803d', '#2563eb', '#eab308', '#9333ea', '#0ea5e9'];
-  for (let si = 0; si < 6; si++) {
+  // 10 Animated 3D Ice Skaters gliding smoothly around the compact Hy-Vee Plaza rink!
+  const skaterCoats = [
+    '#dc2626',
+    '#15803d',
+    '#2563eb',
+    '#eab308',
+    '#9333ea',
+    '#0ea5e9',
+    '#f97316',
+    '#059669',
+    '#e11d48',
+    '#1d4ed8',
+  ];
+  const skaterLegGeo = new THREE.BoxGeometry(3.8, 5.8, 3.0);
+  const skaterCoatGeo = new THREE.CylinderGeometry(3.0, 4.1, 10.8, 8);
+  const skaterHeadGeo = new THREE.SphereGeometry(2.5, 8, 6);
+  const skaterPantsMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 });
+  const skinToneMats = [
+    new THREE.MeshStandardMaterial({ color: '#f1c29b', roughness: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: '#d8a482', roughness: 0.62 }),
+    new THREE.MeshStandardMaterial({ color: '#b97e56', roughness: 0.64 }),
+  ];
+
+  for (let si = 0; si < 10; si++) {
     const sk = new THREE.Group();
     const coat = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 4.4, 11.5, 8),
-      new THREE.MeshStandardMaterial({ color: skaterCoats[si], roughness: 0.7 }),
+      skaterCoatGeo,
+      new THREE.MeshStandardMaterial({ color: skaterCoats[si], roughness: 0.68 }),
     );
-    coat.position.y = 11.5;
+    coat.position.y = 11.0;
     coat.castShadow = true;
-    const legs = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 6.2, 3.2),
-      new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 }),
-    );
-    legs.position.y = 3.2;
-    const hd = new THREE.Mesh(
-      new THREE.SphereGeometry(2.7, 8, 6),
-      new THREE.MeshStandardMaterial({ color: '#f1c29b', roughness: 0.6 }),
-    );
-    hd.position.y = 19.6;
+    const legs = new THREE.Mesh(skaterLegGeo, skaterPantsMat);
+    legs.position.y = 3.0;
+    const hd = new THREE.Mesh(skaterHeadGeo, skinToneMats[si % skinToneMats.length]);
+    hd.position.y = 18.8;
     const beanie = new THREE.Mesh(
-      new THREE.SphereGeometry(2.9, 8, 6),
+      skaterHeadGeo,
       new THREE.MeshStandardMaterial({ color: si % 2 === 0 ? '#facc15' : '#14532d', roughness: 0.8 }),
     );
-    beanie.scale.set(1, 0.7, 1);
-    beanie.position.y = 21.4;
+    beanie.scale.set(1.06, 0.72, 1.06);
+    beanie.position.y = 20.5;
     sk.add(coat, legs, hd, beanie);
     group.add(sk);
     skaters.push({
       root: sk,
-      centerX: irCx + 36,
-      centerZ: irCz + 16,
-      radiusX: 145 + (si % 3) * 44,
-      radiusZ: 140 + ((si + 1) % 3) * 42,
-      phase: (si / 6) * Math.PI * 2,
-      speed: 0.34 + (si % 3) * 0.08,
+      centerX: irCx + 22,
+      centerZ: irCz + 10,
+      radiusX: 98 + (si % 4) * 28,
+      radiusZ: 96 + ((si + 1) % 4) * 27,
+      phase: (si / 10) * Math.PI * 2,
+      speed: (si % 2 === 0 ? 1 : -1) * (0.36 + (si % 3) * 0.09),
     });
   }
 
-  // Brick Admissions & Skate Rental Hut + Leinenkugel's Beer Garden Fire Pits
+  // Blender 4.0 Hy-Vee Plaza Brick Admissions Pavilion + Leinenkugel's Beer Garden Pergola!
   const adm = T.admissionsRect;
-  const admCx = adm.x + adm.w * 0.5;
-  const admCz = adm.y + adm.h * 0.5;
-  const admBody = new THREE.Mesh(new THREE.BoxGeometry(adm.w, 36, adm.h), brickMat);
-  admBody.position.set(admCx, 18, admCz);
-  admBody.castShadow = true;
-  const admRoof = new THREE.Mesh(new THREE.BoxGeometry(adm.w + 14, 5, adm.h + 14), darkIronMat);
-  admRoof.position.set(admCx, 38, admCz);
+  const admCx = adm.x + adm.w * 0.5; // 2500
+  const admCz = adm.y + adm.h * 0.5; // 3360
+  const admH = 92;
+  const admGlb = assets?.cloneTitletownAsset('titletown_hyvee_plaza', adm.w, adm.h, admH, 0);
+  if (admGlb) {
+    admGlb.position.set(admCx, 0, admCz);
+    group.add(admGlb);
+  } else {
+    const fallbackAdm = new THREE.Mesh(new THREE.BoxGeometry(adm.w * 0.45, 42, adm.h * 0.7), brickMat);
+    fallbackAdm.position.set(admCx - adm.w * 0.22, 21, admCz);
+    group.add(fallbackAdm);
+  }
   const admSignTex = makeSignTexture('#1e293b', '#38bdf8', 'SKATE & TUBE RENTALS', 'HY-VEE PLAZA ADMISSIONS');
   const admSign = new THREE.Mesh(
-    new THREE.PlaneGeometry(148, 30),
+    new THREE.PlaneGeometry(142, 28),
     new THREE.MeshBasicMaterial({ map: admSignTex }),
   );
-  admSign.position.set(admCx, 27, admCz - adm.h * 0.5 - 1.2);
+  // Facing north (-Z) toward the Ice Rink & Ariens Hill landing plaza!
+  admSign.position.set(admCx - adm.w * 0.22, 54, admCz - adm.h * 0.34 - 2);
   admSign.rotation.y = Math.PI;
-  group.add(admBody, admRoof, admSign);
+  group.add(admSign);
 
-  // Warm Glowing Fire Pits beside the rink
-  const fireGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fb923c').multiplyScalar(2.1) });
+  const bgSignTex = makeSignTexture('#3b2214', '#facc15', "LEINENKUGEL'S BEER GARDEN", 'FIRE PITS • WARM COCOA • BREWS');
+  const bgSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(148, 26),
+    new THREE.MeshBasicMaterial({ map: bgSignTex }),
+  );
+  bgSign.position.set(admCx + adm.w * 0.25, 56, admCz - adm.h * 0.38 - 2);
+  bgSign.rotation.y = Math.PI;
+  group.add(bgSign);
+
+  // Additional Cozy Stone Fire Pits & Timber Benches dotting the bustling Hy-Vee Plaza!
   for (const [fx, fz] of [
-    [irCx + 360, irCz - 120],
-    [irCx + 360, irCz + 80],
-    [1860, 3240],
+    [2420, 3130],
+    [2810, 3075],
+    [2895, 2970],
   ]) {
-    const pit = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 6, 12), limestoneMat);
-    pit.position.set(fx, 3, fz);
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(6, 11, 7), fireGlowMat);
-    flame.position.set(fx, 10, fz);
+    const pit = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 6.2, 12), limestoneMat);
+    pit.position.set(fx, 3.1, fz);
+    pit.castShadow = true;
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(6.2, 11, 7), fireGlowMat);
+    flame.position.set(fx, 10.2, fz);
     group.add(pit, flame);
   }
 
-  // ============================================================================
-  // 5. ARIENS HILL — ICONIC 46-FT SNOW TUBING HILL & `46 BELOW` WARMING LODGE (photo-3.jpg!)
-  // ============================================================================
-  const ah = T.ariensHillRect;
-  const ahCx = ah.x + ah.w * 0.5;
-  const hillTopY = 128;
-  const hillTopZ = ah.y + 135;
-  const hillBotZ = ah.y + 625;
-  const slopeRun = hillBotZ - hillTopZ; // 490 units long!
-
-  // Architectural dark-wood & glass `46 Below` warming lodge tucked right beneath the curved hill!
-  const lodgeW = 360;
-  const lodgeD = 260;
-  const lodge = new THREE.Mesh(new THREE.BoxGeometry(lodgeW, hillTopY - 8, lodgeD), darkWoodMat);
-  lodge.position.set(ahCx - 45, (hillTopY - 8) * 0.5, ah.y + 145);
-  lodge.castShadow = true;
-  lodge.receiveShadow = true;
-  const lodgeGlassE = new THREE.Mesh(new THREE.BoxGeometry(4, 52, 165), glassMat);
-  lodgeGlassE.position.set(ahCx - 45 + lodgeW * 0.5 + 1, 56, ah.y + 145);
-  const lodgeGlassW = lodgeGlassE.clone();
-  lodgeGlassW.position.x = ahCx - 45 - lodgeW * 0.5 - 1;
-  group.add(lodge, lodgeGlassE, lodgeGlassW);
-
-  // Iconic Limestone Summit Box + Bold Black-and-White "ARIENS HILL" Sign crowning the top (photo-3.jpg!)
-  const summitBox = new THREE.Mesh(new THREE.BoxGeometry(220, 34, 96), limestoneMat);
-  summitBox.position.set(ahCx - 45, hillTopY + 15, hillTopZ - 26);
-  summitBox.castShadow = true;
-  const ariensSignTex = makeSignTexture('#0f172a', '#f8fafc', '⚙ ARIENS | HILL', '46-FT TUBING • 46 BELOW LODGE', '#ffffff', '#e2e8f0');
-  const ariensSignBox = new THREE.Mesh(new THREE.BoxGeometry(210, 44, 18), darkIronMat);
-  ariensSignBox.position.set(ahCx - 45, hillTopY + 52, hillTopZ - 14);
-  const ariensSignFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(204, 40),
-    new THREE.MeshBasicMaterial({ map: ariensSignTex }),
-  );
-  ariensSignFace.position.set(ahCx - 45, hillTopY + 52, hillTopZ - 4.5);
-  const ariensSignBack = ariensSignFace.clone();
-  ariensSignBack.rotation.y = Math.PI;
-  ariensSignBack.position.z = hillTopZ - 23.5;
-  group.add(summitBox, ariensSignBox, ariensSignFace, ariensSignBack);
-
-  // Sweeping Curved Snow-Covered 3-Lane Tubing Slope (smooth parabolic profile from summit down to plaza!)
-  const slopeW = 320;
-  const slopeSteps = 12;
-  const laneDividerMat = new THREE.MeshStandardMaterial({ color: '#dbeafe', roughness: 0.8 });
-  const netMat = new THREE.MeshStandardMaterial({
-    color: '#0f172a',
-    transparent: true,
-    opacity: 0.55,
-    side: THREE.DoubleSide,
-  });
-
-  const hillHeightAt = (t: number): number => {
-    // Smooth architectural swoop matching photo-3.jpg!
-    return hillTopY * Math.pow(1 - t, 1.55);
-  };
-
-  for (let i = 0; i < slopeSteps; i++) {
-    const t0 = i / slopeSteps;
-    const t1 = (i + 1) / slopeSteps;
-    const z0 = hillTopZ + t0 * slopeRun;
-    const z1 = hillTopZ + t1 * slopeRun;
-    const y0 = hillHeightAt(t0);
-    const y1 = hillHeightAt(t1);
-    const segLen = Math.hypot(z1 - z0, y0 - y1) + 4;
-    const ang = Math.atan2(y0 - y1, z1 - z0);
-    const midZ = (z0 + z1) * 0.5;
-    const midY = (y0 + y1) * 0.5;
-
-    // Snow deck slab
-    const snowSlab = new THREE.Mesh(new THREE.BoxGeometry(slopeW, 12, segLen), snowMat);
-    snowSlab.position.set(ahCx - 45, midY - 4, midZ);
-    snowSlab.rotation.x = ang;
-    snowSlab.castShadow = true;
-    snowSlab.receiveShadow = true;
-    group.add(snowSlab);
-
-    // Side dark-wood structural support wall under the snow hill
-    if (midY > 14) {
-      const sideSupport = new THREE.Mesh(new THREE.BoxGeometry(slopeW - 14, midY - 4, z1 - z0 + 2), darkWoodMat);
-      sideSupport.position.set(ahCx - 45, (midY - 4) * 0.5, midZ);
-      group.add(sideSupport);
+  // Overhead Warm String-Light Catenary Garlands crisscrossing Hy-Vee Plaza & Promenade!
+  const stringSpans: Array<[[number, number], [number, number]]> = [
+    [[2395, 3030], [2865, 3030]],
+    [[2395, 3215], [2865, 3215]],
+    [[2395, 3030], [2395, 3215]],
+    [[2865, 3030], [2865, 3215]],
+    [[2955, 2500], [3160, 2500]],
+    [[2955, 2750], [3160, 2750]],
+    [[2955, 3010], [3160, 3010]],
+  ];
+  const poleH = 44;
+  const placedPoles = new Set<string>();
+  const bulbGeo = new THREE.SphereGeometry(1.65, 6, 5);
+  const wireMat = new THREE.MeshBasicMaterial({ color: '#1e293b' });
+  for (const [[x0, z0], [x1, z1]] of stringSpans) {
+    for (const [px, pz] of [[x0, z0], [x1, z1]]) {
+      const k = `${px},${pz}`;
+      if (!placedPoles.has(k)) {
+        placedPoles.add(k);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, poleH, 6), darkIronMat);
+        pole.position.set(px, poleH * 0.5, pz);
+        pole.castShadow = true;
+        group.add(pole);
+      }
     }
-
-    // 2 raised snow berms dividing the 3 tubing lanes
-    for (const dx of [-slopeW * 0.17, slopeW * 0.17]) {
-      const berm = new THREE.Mesh(new THREE.BoxGeometry(10, 5.5, segLen), laneDividerMat);
-      berm.position.set(ahCx - 45 + dx, midY + 3.2, midZ);
-      berm.rotation.x = ang;
-      group.add(berm);
+    const spanDist = Math.hypot(x1 - x0, z1 - z0);
+    const bulbCount = Math.max(5, Math.floor(spanDist / 34));
+    for (let bi = 1; bi < bulbCount; bi++) {
+      const u = bi / bulbCount;
+      const sag = Math.sin(u * Math.PI) * 7.5;
+      const bx = x0 + (x1 - x0) * u;
+      const bz = z0 + (z1 - z0) * u;
+      const by = poleH - 1.5 - sag;
+      const bMesh = new THREE.Mesh(bulbGeo, bi % 2 === 0 ? warmWhiteGlowMat : goldGlowMat);
+      bMesh.position.set(bx, by, bz);
+      group.add(bMesh);
     }
-
-    // Black safety netting on left & right hill edges
-    for (const side of [-1, 1]) {
-      const net = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 14), netMat);
-      net.rotation.y = Math.PI / 2;
-      net.position.set(ahCx - 45 + side * (slopeW * 0.5 + 1), midY + 9, midZ);
-      group.add(net);
-    }
+    const cord = new THREE.Mesh(new THREE.BoxGeometry(spanDist, 0.45, 0.45), wireMat);
+    cord.position.set((x0 + x1) * 0.5, poleH - 3.5, (z0 + z1) * 0.5);
+    cord.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+    group.add(cord);
   }
 
-  // Snowy landing apron at bottom of Ariens Hill
-  const snowApron = new THREE.Mesh(new THREE.PlaneGeometry(slopeW + 70, 170), snowMat);
+  // ============================================================================
+  // 5. BLENDER 4.0 ARIENS HILL — 46-FT CURVED SNOW TUBING HILL & `46 BELOW` WARMING LODGE
+  // ============================================================================
+  const ah = T.ariensHillRect;
+  const ahCx = ah.x + ah.w * 0.5; // 2130
+  const ahCz = ah.y + ah.h * 0.5; // 2770
+  const ahW = 500;
+  const ahD = 540;
+  const ahH = 170;
+
+  const ahGlb = assets?.cloneTitletownAsset('titletown_ariens_hill', ahW, ahD, ahH, 0);
+  if (ahGlb) {
+    ahGlb.position.set(ahCx, 0, ahCz);
+    group.add(ahGlb);
+  } else {
+    const fallbackAh = new THREE.Mesh(new THREE.BoxGeometry(ahW, 110, ahD), darkWoodMat);
+    fallbackAh.position.set(ahCx, 55, ahCz);
+    group.add(fallbackAh);
+  }
+
+  // Exact normalized geometry anchors matching `build_ariens_hill()` in generate_titletown_assets.py!
+  const slopeCenterX = ahCx - 0.167 * ahW; // center.x = 0.556 / size.x = 3.327
+  const slopeWidth = 0.646 * ahW; // slope_w = 2.15 / size.x = 3.327
+  const slopeStartZ = ahCz - 0.403 * ahD;
+  const slopeBotZ = ahCz + 0.500 * ahD;
+  const slopeTopY = 0.679 * ahH;
+
+  // Crisp Bold "ARIENS | HILL" Marquee Plaque mounted flush on the Blender summit sign parapet!
+  const ariensSignTex = makeSignTexture(
+    '#0f172a',
+    '#f8fafc',
+    '⚙ ARIENS | HILL',
+    '46-FT TUBING • 46 BELOW LODGE',
+    '#ffffff',
+    '#e2e8f0',
+  );
+  const ariensSignW = 0.385 * ahW;
+  const ariensSignH = 0.155 * ahH;
+  const ariensSignY = 0.91 * ahH;
+  const ariensSignFrontZ = ahCz - 0.332 * ahD + 2.5;
+  const ariensSignFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(ariensSignW, ariensSignH),
+    new THREE.MeshBasicMaterial({ map: ariensSignTex }),
+  );
+  ariensSignFace.position.set(slopeCenterX, ariensSignY, ariensSignFrontZ);
+  const ariensSignBack = ariensSignFace.clone();
+  ariensSignBack.rotation.y = Math.PI;
+  ariensSignBack.position.z = ahCz - 0.398 * ahD - 2.5;
+  group.add(ariensSignFace, ariensSignBack);
+
+  // Snowy runout landing apron cleanly connecting the foot of the Blender snow deck to the Tubing POI!
+  const snowApron = new THREE.Mesh(new THREE.PlaneGeometry(slopeWidth + 36, 185), snowMat);
   snowApron.rotation.x = -Math.PI / 2;
-  snowApron.position.set(ahCx - 45, 0.28, hillBotZ + 65);
+  snowApron.position.set(slopeCenterX, 0.24, slopeBotZ + 82);
   snowApron.receiveShadow = true;
   group.add(snowApron);
 
-  // Wooden climb staircase hugging the east side of Ariens Hill (photo-3.jpg!)
-  for (let st = 0; st < 18; st++) {
-    const t = st / 18;
-    const sz = hillTopZ + t * slopeRun;
-    const sy = hillHeightAt(t) + 2;
-    const tread = new THREE.Mesh(new THREE.BoxGeometry(30, 3, 28), darkIronMat);
-    tread.position.set(ahCx - 45 + slopeW * 0.5 + 20, sy, sz);
-    group.add(tread);
-  }
-
-  // 3 Animated Bright Yellow Snow Tubes with Riders zooming down Ariens Hill!
-  const tubeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.35 });
-  const tubeLaneOffsets = [-slopeW * 0.33, 0, slopeW * 0.33];
+  // 3 Animated Bright Yellow Snow Tubes with Riders zooming straight down the 3 Blender tubing lanes!
+  const tubeMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.32 });
+  const tubeLaneOffsets = [-slopeWidth * 0.33, 0, slopeWidth * 0.33];
   tubeLaneOffsets.forEach((lx, idx) => {
     const tGrp = new THREE.Group();
-    const donut = new THREE.Mesh(new THREE.TorusGeometry(9.5, 4.2, 8, 16), tubeMat);
+    const donut = new THREE.Mesh(new THREE.TorusGeometry(9.0, 3.9, 8, 16), tubeMat);
     donut.rotation.x = Math.PI / 2;
-    donut.position.y = 4.2;
+    donut.position.y = 4.0;
     donut.castShadow = true;
     const riderBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(3.2, 4.0, 9.5, 8),
-      new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? '#15803d' : '#dc2626', roughness: 0.7 }),
+      new THREE.CylinderGeometry(3.0, 3.8, 9.2, 8),
+      new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? '#15803d' : '#dc2626', roughness: 0.68 }),
     );
-    riderBody.position.set(0, 10, -1);
-    const riderHead = new THREE.Mesh(
-      new THREE.SphereGeometry(2.8, 8, 6),
-      new THREE.MeshStandardMaterial({ color: '#f1c29b', roughness: 0.6 }),
-    );
-    riderHead.position.set(0, 17, -1);
+    riderBody.position.set(0, 9.8, -1);
+    const riderHead = new THREE.Mesh(skaterHeadGeo, skinToneMats[idx % skinToneMats.length]);
+    riderHead.position.set(0, 16.5, -1);
     tGrp.add(donut, riderBody, riderHead);
     group.add(tGrp);
     tubers.push({
       root: tGrp,
-      laneX: ahCx - 45 + lx,
-      startZ: hillTopZ + 12,
-      endZ: hillBotZ + 115,
-      topY: hillTopY,
+      laneX: slopeCenterX + lx,
+      startZ: slopeStartZ + 12,
+      endZ: slopeBotZ + 125,
+      topY: slopeTopY,
       phase: idx * 0.33,
       speed: 0.21 + idx * 0.025,
+      crestFrac: 0.14,
     });
+  });
+
+  // ============================================================================
+  // 5B. BUSTLING TITLETOWN CROWDS (~42 LIVELY VISITORS!) & COZY LANDSCAPING
+  // ============================================================================
+  const crowdJacketColors = [
+    '#15803d',
+    '#eab308',
+    '#14532d',
+    '#dc2626',
+    '#1d4ed8',
+    '#f97316',
+    '#facc15',
+    '#334155',
+    '#0f766e',
+    '#7c3aed',
+  ];
+  const crowdCoatMats = crowdJacketColors.map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.72 }),
+  );
+  const crowdTorsoGeo = new THREE.CylinderGeometry(2.9, 3.9, 10.6, 8);
+  const crowdLegGeo = new THREE.BoxGeometry(3.8, 6.4, 2.8);
+  const crowdArmGeo = new THREE.BoxGeometry(1.8, 7.2, 1.8);
+  const cupMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
+
+  const spawnCrowdVisitor = (
+    vx: number,
+    vz: number,
+    rotY: number,
+    idx: number,
+    opts?: { coatColor?: number; isKid?: boolean; holdingCup?: boolean; bobAmp?: number },
+  ): void => {
+    const v = new THREE.Group();
+    const sc = opts?.isKid ? 0.72 : 0.96 + (idx % 3) * 0.04;
+    const coatMat = crowdCoatMats[(opts?.coatColor ?? idx) % crowdCoatMats.length];
+
+    const legs = new THREE.Mesh(crowdLegGeo, skaterPantsMat);
+    legs.position.y = 3.2;
+    const torso = new THREE.Mesh(crowdTorsoGeo, coatMat);
+    torso.position.y = 11.4;
+    torso.castShadow = true;
+    const armL = new THREE.Mesh(crowdArmGeo, coatMat);
+    armL.position.set(-4.1, 11.4, 0.3);
+    armL.rotation.z = 0.12;
+    const armR = new THREE.Mesh(crowdArmGeo, coatMat);
+    armR.position.set(4.1, 11.6, opts?.holdingCup ? 1.8 : 0.3);
+    armR.rotation.x = opts?.holdingCup ? -0.65 : 0;
+    const head = new THREE.Mesh(skaterHeadGeo, skinToneMats[idx % skinToneMats.length]);
+    head.position.y = 19.2;
+    const hat = new THREE.Mesh(
+      skaterHeadGeo,
+      new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? '#facc15' : '#14532d', roughness: 0.78 }),
+    );
+    hat.scale.set(1.06, 0.7, 1.06);
+    hat.position.y = 20.9;
+    v.add(legs, torso, armL, armR, head, hat);
+
+    if (opts?.holdingCup) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 0.8, 2.6, 7), cupMat);
+      cup.position.set(4.1, 12.6, 4.6);
+      v.add(cup);
+    }
+
+    v.scale.setScalar(sc);
+    v.position.set(vx, 0.18, vz);
+    v.rotation.y = rotY;
+    group.add(v);
+    crowdVisitors.push({
+      root: v,
+      phase: idx * 0.87,
+      baseY: 0.18,
+      bobAmp: opts?.bobAmp ?? 0.55,
+      swayAmp: 0.08 + (idx % 3) * 0.03,
+      baseRotY: rotY,
+    });
+  };
+
+  let cIdx = 0;
+  // A. Rinkside Cheering Spectators & Skater Families (10)
+  const rinkSpectators: Array<[number, number, number, boolean]> = [
+    [2510, 3008, Math.PI, false],
+    [2535, 3018, Math.PI - 0.3, true],
+    [2755, 3002, Math.PI + 0.2, false],
+    [2782, 2992, Math.PI + 0.45, false],
+    [2892, 2860, -Math.PI * 0.65, false],
+    [2896, 2825, -Math.PI * 0.5, true],
+    [2898, 2705, -Math.PI * 0.45, false],
+    [2410, 2915, Math.PI * 0.65, false],
+    [2540, 2530, 0.15, false],
+    [2725, 2528, -0.2, false],
+  ];
+  for (const [x, z, r, kid] of rinkSpectators) {
+    spawnCrowdVisitor(x, z, r, cIdx++, { isKid: kid, holdingCup: !kid && cIdx % 2 === 0 });
+  }
+
+  // B. Leinenkugel's Beer Garden, Fire Pits & Hinterland Patio Crowd (10)
+  const beerGardenCrowd: Array<[number, number, number]> = [
+    [2400, 3115, 0.8],
+    [2442, 3118, -0.9],
+    [2422, 3155, Math.PI],
+    [2790, 3060, 0.7],
+    [2832, 3068, -1.1],
+    [2812, 3102, Math.PI - 0.2],
+    [2610, 3235, 0.3],
+    [2655, 3228, -0.4],
+    [2855, 3220, Math.PI * 0.45],
+    [2860, 3270, Math.PI * 0.55],
+  ];
+  for (const [x, z, r] of beerGardenCrowd) {
+    spawnCrowdVisitor(x, z, r, cIdx++, { holdingCup: true, bobAmp: 0.45 });
+  }
+
+  // C. Ariens Hill Tubing Spectators & 46 Below Warming Lodge Terrace Crowd (8)
+  const ariensCrowd: Array<[number, number, number, boolean]> = [
+    [1940, 3125, 0.5, false],
+    [1965, 3165, 0.7, true],
+    [2190, 3110, -0.8, false],
+    [2215, 3148, -0.6, false],
+    [2370, 2865, 1.2, false],
+    [2375, 2915, 0.9, false],
+    [2355, 2965, 0.3, false],
+    [2330, 3005, -0.2, true],
+  ];
+  for (const [x, z, r, kid] of ariensCrowd) {
+    spawnCrowdVisitor(x, z, r, cIdx++, { isKid: kid, holdingCup: !kid });
+  }
+
+  // D. Play 60 Playground Families & Kids (7)
+  const playgroundCrowd: Array<[number, number, number, boolean]> = [
+    [2065, 2245, 0.4, true],
+    [2095, 2270, -0.6, false],
+    [2230, 2345, 2.8, false],
+    [2365, 2338, -2.7, true],
+    [2510, 2230, -0.8, true],
+    [2550, 2265, -1.2, false],
+    [2730, 2120, 1.5, false],
+  ];
+  for (const [x, z, r, kid] of playgroundCrowd) {
+    spawnCrowdVisitor(x, z, r, cIdx++, { isKid: kid, bobAmp: kid ? 1.25 : 0.45 });
+  }
+
+  // E. Live Pickup Touch-Football Players on Titletown Community Football Field (8 — 4 Green vs 4 Gold!)
+  const fieldPlayers: Array<[number, number, number, number]> = [
+    [2240, 1540, Math.PI * 0.5, 0],
+    [2240, 1615, Math.PI * 0.5, 0],
+    [2180, 1575, Math.PI * 0.5, 0],
+    [2225, 1465, Math.PI * 0.5, 0],
+    [2365, 1540, -Math.PI * 0.5, 1],
+    [2365, 1615, -Math.PI * 0.5, 1],
+    [2430, 1575, -Math.PI * 0.5, 1],
+    [2390, 1475, -Math.PI * 0.5, 1],
+  ];
+  for (const [x, z, r, teamColor] of fieldPlayers) {
+    spawnCrowdVisitor(x, z, r, cIdx++, { coatColor: teamColor, bobAmp: 1.35 });
+  }
+
+  // Cozy Timber Benches & Cedar Planters lining the Ridge Road Titletown Promenade & Lodge Kohler Garden
+  for (const [bx, bz, rot] of [
+    [2965, 2445, 0],
+    [3090, 2445, 0],
+    [2960, 2670, Math.PI * 0.5],
+    [2960, 2865, Math.PI * 0.5],
+    [2890, 1620, 0],
+    [3050, 1620, 0],
+  ]) {
+    const bench = new THREE.Group();
+    bench.position.set(bx, 0, bz);
+    bench.rotation.y = rot;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(26, 2.2, 8.5), cedarMat);
+    seat.position.y = 6.2;
+    seat.castShadow = true;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(26, 7.2, 2.0), cedarMat);
+    back.position.set(0, 10.6, -3.5);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6.2, 7.6), darkIronMat);
+    legL.position.set(-10, 3.1, 0);
+    const legR = legL.clone();
+    legR.position.x = 10;
+    bench.add(seat, back, legL, legR);
+    group.add(bench);
+  }
+
+  // Lush Mature Green Titletown Park Trees framing Playground, Townhomes, Football Field & Lodge Kohler (matching real Titletown!)
+  const parkTrunkMat = new THREE.MeshStandardMaterial({ color: '#4a3728', roughness: 0.88 });
+  const parkCanopyMatA = new THREE.MeshStandardMaterial({ color: '#2b6a30', roughness: 0.8 });
+  const parkCanopyMatB = new THREE.MeshStandardMaterial({ color: '#357a38', roughness: 0.82 });
+  const canopyGeo = new THREE.IcosahedronGeometry(16, 1);
+  const titletownParkTrees: Array<[number, number, number]> = [
+    [1925, 1825, 1.1],
+    [2080, 1815, 0.95],
+    [2695, 1820, 1.05],
+    [1915, 2120, 1.0],
+    [1930, 2390, 1.12],
+    [2730, 2380, 1.0],
+    [2825, 1520, 1.15],
+    [3095, 1540, 1.05],
+    [2865, 1745, 0.95],
+    [1955, 1340, 0.88],
+    [2680, 1340, 0.92],
+  ];
+  titletownParkTrees.forEach(([tx, tz, sc], ti) => {
+    const tGrp = new THREE.Group();
+    tGrp.position.set(tx, 0, tz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.6, 22, 7), parkTrunkMat);
+    trunk.position.y = 11;
+    trunk.castShadow = true;
+    tGrp.add(trunk);
+    const cMat = ti % 2 === 0 ? parkCanopyMatA : parkCanopyMatB;
+    for (const [ox, oy, oz, rSc] of [
+      [0, 30, 0, 1.0],
+      [-10, 25, 6, 0.72],
+      [10, 26, -5, 0.74],
+      [2, 36, 5, 0.68],
+    ]) {
+      const puff = new THREE.Mesh(canopyGeo, cMat);
+      puff.position.set(ox, oy, oz);
+      puff.scale.set(rSc, rSc * 0.82, rSc);
+      puff.castShadow = true;
+      puff.receiveShadow = true;
+      tGrp.add(puff);
+    }
+    tGrp.scale.setScalar(sc);
+    group.add(tGrp);
   });
 
   // ============================================================================
@@ -1295,5 +1500,5 @@ export function buildTitletownAndNeighborhood(
     group.add(homeRoot);
   }
 
-  return { group, skaters, tubers, beerChairGuys, flags, twinkleLights };
+  return { group, skaters, tubers, crowdVisitors, beerChairGuys, flags, twinkleLights };
 }

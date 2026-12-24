@@ -2259,16 +2259,16 @@ export class HudController {
       ctx.ellipse(
         (T.iceRinkRect.x + T.iceRinkRect.w * 0.5) * sx,
         (T.iceRinkRect.y + T.iceRinkRect.h * 0.5) * sy,
-        300 * sx,
-        300 * sy,
+        T.iceRinkRadius * sx,
+        T.iceRinkRadius * sy,
         0,
         0,
         Math.PI * 2,
       );
       ctx.fill();
-      // Lodge Kohler, Hinterland & TitletownHomes
+      // Lodge Kohler, Hinterland, Admissions Pavilion & TitletownHomes
       ctx.fillStyle = '#64748b';
-      for (const rect of [T.townhomesRect, T.lodgeKohlerRect, T.hinterlandRect]) {
+      for (const rect of [T.townhomesRect, T.lodgeKohlerRect, T.hinterlandRect, T.admissionsRect]) {
         ctx.fillRect(rect.x * sx, rect.y * sy, rect.w * sx, rect.h * sy);
       }
 
@@ -2508,11 +2508,11 @@ export class HudController {
         ? [
             ['LAMBEAU FIELD', LAMBEAU_ENCLAVE.gateX, LAMBEAU_ENCLAVE.stadiumRect.y + 410, '#facc15'],
             ['TAILGATE LOT', LAMBEAU_ENCLAVE.gateX, 2760, '#4ade80'],
-            ['TITLETOWN FIELD', 1880, 1600, '#4ade80'],
-            ['PLAYGROUND & SLIDE', 1880, 2240, '#facc15'],
-            ['ARIENS HILL', 1480, 2940, '#e2e8f0'],
-            ['HY-VEE ICE RINK', 2320, 3360, '#38bdf8'],
-            ['LOMBARDI AVE HOMES', 4100, 740, '#4ade80'],
+            ['TITLETOWN FIELD', 2320, 1575, '#4ade80'],
+            ['PLAY 60 & SLIDE', 2300, 2120, '#facc15'],
+            ['ARIENS HILL', 2100, 2760, '#e2e8f0'],
+            ['HY-VEE ICE RINK', 2680, 2820, '#38bdf8'],
+            ['LOMBARDI AVE HOMES', 4500, 740, '#4ade80'],
             ['OSHKOSH SOUTH ▼', LAMBEAU_APPROACH.centerX, 5360, '#f59e0b'],
           ]
         : [

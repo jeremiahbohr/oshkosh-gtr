@@ -55,21 +55,23 @@ export const LAMBEAU_APPROACH = {
 } as const;
 
 export const TITLETOWN_ZONE = {
-  minX: 1060,
-  maxX: 3180,
-  minY: 1100,
-  maxY: 3600,
+  minX: 1860,
+  maxX: 3200,
+  minY: 1120,
+  maxY: 3580,
+  westRoadX: 1660,
   ridgeRoadX: 3300,
-  // Architectural sub-zones inside Titletown District
-  townhomesRect: { x: 1140, y: 1130, w: 1240, h: 150 },
-  lodgeKohlerRect: { x: 2740, y: 1140, w: 380, h: 290 },
-  hinterlandRect: { x: 2760, y: 3140, w: 360, h: 300 },
-  footballFieldRect: { x: 1180, y: 1360, w: 1380, h: 480 },
-  playgroundRect: { x: 1180, y: 1920, w: 1320, h: 680 },
-  dashTrackRect: { x: 2620, y: 1920, w: 150, h: 660 },
-  ariensHillRect: { x: 1120, y: 2740, w: 720, h: 780 },
-  iceRinkRect: { x: 1920, y: 2740, w: 760, h: 780 },
-  admissionsRect: { x: 1880, y: 3440, w: 220, h: 110 },
+  iceRinkRadius: 215,
+  // Compact, cozy, walkable sub-zones packed cheek-to-jowl like real Titletown across Ridge Road
+  townhomesRect: { x: 1890, y: 1140, w: 800, h: 170 },
+  lodgeKohlerRect: { x: 2780, y: 1150, w: 390, h: 270 },
+  footballFieldRect: { x: 1890, y: 1360, w: 860, h: 430 },
+  playgroundRect: { x: 1890, y: 1840, w: 820, h: 560 },
+  dashTrackRect: { x: 2760, y: 1840, w: 150, h: 550 },
+  ariensHillRect: { x: 1875, y: 2490, w: 510, h: 560 },
+  iceRinkRect: { x: 2420, y: 2540, w: 460, h: 460 },
+  admissionsRect: { x: 2220, y: 3250, w: 560, h: 220 },
+  hinterlandRect: { x: 2880, y: 3120, w: 300, h: 310 },
 } as const;
 
 export interface LambeauNeighborhoodHome {
@@ -121,22 +123,22 @@ function buildLambeauNeighborhoodHomes(): LambeauNeighborhoodHome[] {
   };
 
   // 1. North Row 1 — facing south onto Lombardi Ave (y = 960)
-  for (let x = 1100; x <= 7120; x += 335) {
+  for (let x = 1880; x <= 7120; x += 335) {
     if (Math.abs(x - TITLETOWN_ZONE.ridgeRoadX) < 165) continue;
     pushHome(x, 760, 128, 165, 'south');
   }
   // 2. North Row 2 — facing north onto North Outer St (y = 480)
-  for (let x = 1140; x <= 7080; x += 370) {
+  for (let x = 1900; x <= 7080; x += 370) {
     pushHome(x, 290, 128, 160, 'north');
   }
 
-  // 3. West Perimeter Row — facing east onto West Perimeter Ave (x = 840)
+  // 3. West Perimeter Row — tightly framing Titletown across West Perimeter Ave (x = 1660)
   for (let y = 1220; y <= 3460; y += 315) {
-    pushHome(600, y, 160, 126, 'east');
+    pushHome(1420, y, 160, 126, 'east');
   }
   // 3b. West Outer Row — second row behind West Perimeter (facing east)
   for (let y = 1360; y <= 3320; y += 390) {
-    pushHome(340, y, 150, 122, 'east');
+    pushHome(1140, y, 150, 122, 'east');
   }
 
   // 4. East Perimeter Row (Armed Forces Dr) — facing west onto East Perimeter Ave (x = 7420)
@@ -150,7 +152,7 @@ function buildLambeauNeighborhoodHomes(): LambeauNeighborhoodHome[] {
   }
 
   // 5. South Perimeter Row 1 — facing north onto Valley View Rd (y = 3740), flanking Approach Road (x = 5300)
-  for (let x = 1120; x <= 4860; x += 340) {
+  for (let x = 1880; x <= 4860; x += 340) {
     if (Math.abs(x - TITLETOWN_ZONE.ridgeRoadX) < 165) continue;
     pushHome(x, 3970, 128, 165, 'north');
   }
@@ -159,7 +161,7 @@ function buildLambeauNeighborhoodHomes(): LambeauNeighborhoodHome[] {
   }
 
   // 6. South Perimeter Row 2 — facing south onto South Outer Ave (y = 4460), flanking Approach Road
-  for (let x = 1180; x <= 4820; x += 365) {
+  for (let x = 1900; x <= 4820; x += 365) {
     pushHome(x, 4680, 128, 165, 'south');
   }
   for (let x = 5760; x <= 7120; x += 365) {
@@ -369,7 +371,7 @@ export const LAMBEAU_SECURITY_PATROL_ROUTES: Array<Array<{ x: number; y: number 
 ];
 
 export function isPointInPlayableLambeauLand(x: number, y: number): boolean {
-  if (x < 280 || x > LAMBEAU_WORLD_WIDTH - 220 || y < 220 || y > LAMBEAU_APPROACH.southEndY - 30) {
+  if (x < 960 || x > LAMBEAU_WORLD_WIDTH - 220 || y < 220 || y > LAMBEAU_APPROACH.southEndY - 30) {
     return false;
   }
   if (
@@ -459,14 +461,15 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
   addNode('lam_gate_e', LAMBEAU_ENCLAVE.maxX, LAMBEAU_ENCLAVE.eastGateY, 'none', 0);
 
   // --- 3. Perimeter Streets: Lombardi Ave (North), Ridge Road (Titletown Divider), Valley View (South), West/East Perimeter ---
+  const wx = TITLETOWN_ZONE.westRoadX; // 1660 (tightly bordering compact Titletown!)
   // Lombardi Ave (y = 960)
-  addNode('lomb_w', 840, 960, 'stop_sign', 0.4);
+  addNode('lomb_w', wx, 960, 'stop_sign', 0.4);
   addNode('lomb_ridge', TITLETOWN_ZONE.ridgeRoadX, 960, 'traffic_light', 1.2);
   addNode('lomb_mid', LAMBEAU_ENCLAVE.gateX, 960, 'stop_sign', 2.0);
   addNode('lomb_e', 7420, 960, 'stop_sign', 2.8);
 
   // North Outer Residential Street (y = 480)
-  addNode('n2_w', 840, 480, 'stop_sign', 0.2);
+  addNode('n2_w', wx, 480, 'stop_sign', 0.2);
   addNode('n2_ridge', TITLETOWN_ZONE.ridgeRoadX, 480, 'stop_sign', 1.4);
   addNode('n2_e', 7420, 480, 'stop_sign', 2.6);
 
@@ -475,17 +478,17 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
   addNode('ridge_vv', TITLETOWN_ZONE.ridgeRoadX, 3740, 'traffic_light', 2.2);
 
   // Valley View Rd / Mike McCarthy Way (y = 3740)
-  addNode('vv_w', 840, 3740, 'stop_sign', 0.6);
+  addNode('vv_w', wx, 3740, 'stop_sign', 0.6);
   addNode('vv_e', 7420, 3740, 'stop_sign', 3.2);
 
   // East Perimeter Ave (Armed Forces Dr, x = 7420) mid-junction
   addNode('east_mid', 7420, LAMBEAU_ENCLAVE.eastGateY, 'stop_sign', 1.8);
 
-  // West Perimeter Ave (x = 840) mid-junction
-  addNode('west_mid', 840, LAMBEAU_ENCLAVE.westGateY, 'stop_sign', 1.6);
+  // West Perimeter Ave (x = 1660) mid-junction
+  addNode('west_mid', wx, LAMBEAU_ENCLAVE.westGateY, 'stop_sign', 1.6);
 
   // South Outer Residential Street (y = 4460)
-  addNode('s2_w', 840, 4460, 'stop_sign', 0.8);
+  addNode('s2_w', wx, 4460, 'stop_sign', 0.8);
   addNode('s2_ridge', TITLETOWN_ZONE.ridgeRoadX, 4460, 'stop_sign', 2.0);
   addNode('s2_e', 7420, 4460, 'stop_sign', 3.0);
 
@@ -584,13 +587,14 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
       w: s.w,
       h: s.h,
     })),
-    // Titletown Major Buildings (Lodge Kohler, Hinterland Brewery, TitletownHomes, Ariens Hill Lodge, Admissions Hut)
+    // Titletown Major Buildings (Townhomes, Lodge Kohler, Hinterland Brewery, Admissions Pavilion, Ariens Hill Core)
     { ...T.townhomesRect },
     { ...T.lodgeKohlerRect },
     { ...T.hinterlandRect },
-    { ...T.admissionsRect },
-    // Ariens Hill structural building core (leaving southern tubing landing & base plaza open to walk up to POI!)
-    { x: T.ariensHillRect.x, y: T.ariensHillRect.y, w: T.ariensHillRect.w - 110, h: 460 },
+    // Admissions Brick Lodge (left half of admissionsRect; right Beer Garden pergola remains walkable!)
+    { x: T.admissionsRect.x + 8, y: T.admissionsRect.y + 18, w: T.admissionsRect.w * 0.46, h: T.admissionsRect.h - 36 },
+    // Ariens Hill structural hull & 46 Below Lodge (leaving southern snow landing apron open for Tubing POI!)
+    { x: T.ariensHillRect.x + 10, y: T.ariensHillRect.y + 10, w: T.ariensHillRect.w - 20, h: 420 },
     // Perimeter Green & Gold Houses solid footprints
     ...LAMBEAU_NEIGHBORHOOD_HOMES.map((hm) => ({
       x: hm.x - hm.w * 0.45,
@@ -600,7 +604,7 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
     })),
   ];
 
-  // --- 5. Interactive POIs (Return Portal, Gordy's Brats, Cornhole Courts, + 3 NEW Titletown Mini-Games!) ---
+  // --- 5. Interactive POIs (Return Portal, Gordy's Brats, Cornhole Courts, + 3 Titletown Mini-Games!) ---
   const pois: PointOfInterest[] = [
     {
       id: 'lam_poi_oshkosh_south',
@@ -651,9 +655,9 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
       kind: 'ariens_tubing',
       name: 'ARIENS HILL — SNOW TUBING',
       subtitle: 'Blast Down the 46-ft Tubing Slope! (Free or $10 Pass → Win $50 + 40 Rep)',
-      x: 1620,
-      y: 3340,
-      radius: 68,
+      x: 2070,
+      y: 3180,
+      radius: 66,
       color: '#38bdf8',
     },
     // TITLETOWN MINI-GAME 2: HY-VEE PLAZA ICE SKATING RINK
@@ -662,9 +666,9 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
       kind: 'titletown_skating',
       name: 'HY-VEE PLAZA — ICE SKATING',
       subtitle: 'Glide & Spin Around the Titletown Ice Loop! (Win $50 + 40 Rep)',
-      x: 2300,
-      y: 3160,
-      radius: 74,
+      x: 2650,
+      y: 3015,
+      radius: 68,
       color: '#93c5fd',
     },
     // TITLETOWN MINI-GAME 3: PLAY 60 PLAYGROUND SPEED SLIDE
@@ -673,16 +677,16 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
       kind: 'titletown_slide',
       name: 'TITLETOWN PLAYGROUND SLIDE',
       subtitle: 'Climb the Play 60 Tower & Carve the Speed Chute! (Win $35 + 30 Rep)',
-      x: 1960,
-      y: 2280,
-      radius: 66,
+      x: 2300,
+      y: 2320,
+      radius: 64,
       color: '#4ade80',
     },
   ];
 
   // --- 6. Perimeter Northern Pines & Park Trees (strictly clear of roads, stadium, Titletown plazas & houses) ---
   for (let attempt = 0; attempt < 720 && palms.length < 210; attempt++) {
-    const tx = Math.round(110 + rng() * (LAMBEAU_WORLD_WIDTH - 220));
+    const tx = Math.round(860 + rng() * (LAMBEAU_WORLD_WIDTH - 1080));
     const ty = Math.round(110 + rng() * (LAMBEAU_WORLD_HEIGHT - 220));
     // Keep inside compound, Titletown park core, and house footprints clear
     const insideCompound =
@@ -783,8 +787,8 @@ export function buildLambeauBlueprint(seed = 9202027): CityBlueprintData {
     gasStations: [],
     props,
     pier: { x: -5000, y: -5000, width: 10, length: 10 },
-    safehouseSpawn: { x: TITLETOWN_ZONE.ridgeRoadX, y: 3160 },
-    safehousePorch: { x: TITLETOWN_ZONE.ridgeRoadX, y: 3160 },
+    safehouseSpawn: { x: TITLETOWN_ZONE.ridgeRoadX, y: 3020 },
+    safehousePorch: { x: TITLETOWN_ZONE.ridgeRoadX, y: 3020 },
     policeHqSpawn: { x: A.centerX, y: 4920 },
     hasOceanBeach: false,
     hasBoardwalk: false,

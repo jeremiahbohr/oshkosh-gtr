@@ -170,6 +170,14 @@ const ASSET_MANIFEST: Record<string, string> = {
   mkt_display_bread: '/models/market/display_bread.glb',
   mkt_cash_register: '/models/market/cash_register.glb',
   mkt_shopping_cart: '/models/market/shopping_cart.glb',
+
+  // Blender 4.0 Mid-Poly Titletown District Architectural Landmarks
+  titletown_ariens_hill: '/models/titletown/titletown_ariens_hill.glb',
+  titletown_hyvee_plaza: '/models/titletown/titletown_hyvee_plaza.glb',
+  titletown_playground: '/models/titletown/titletown_playground.glb',
+  titletown_lodge_kohler: '/models/titletown/titletown_lodge_kohler.glb',
+  titletown_hinterland: '/models/titletown/titletown_hinterland.glb',
+  titletown_townhomes: '/models/titletown/titletown_townhomes.glb',
 };
 
 export class AssetRegistry {
@@ -1131,6 +1139,101 @@ export class AssetRegistry {
     });
 
     root.add(cloned);
+    return root;
+  }
+
+  /**
+   * Clones a sculpted Blender 4.0 Titletown District landmark `.glb`, fitted cleanly to
+   * `(targetW, targetH, targetD)` and grounded at `y = 0`, with PBR polish & warm dusk window tagging.
+   */
+  cloneTitletownAsset(
+    key:
+      | 'titletown_ariens_hill'
+      | 'titletown_hyvee_plaza'
+      | 'titletown_playground'
+      | 'titletown_lodge_kohler'
+      | 'titletown_hinterland'
+      | 'titletown_townhomes',
+    targetW: number,
+    targetD: number,
+    targetH: number,
+    rotY = 0,
+  ): THREE.Group | null {
+    const asset = this.cache.get(key);
+    if (!asset) return null;
+
+    const root = new THREE.Group();
+    const inner = new THREE.Group();
+    const cloned = asset.scene.clone(true);
+
+    const sx = targetW / Math.max(0.1, asset.size.x);
+    const sy = targetH / Math.max(0.1, asset.size.y);
+    const sz = targetD / Math.max(0.1, asset.size.z);
+
+    cloned.scale.set(sx, sy, sz);
+    cloned.position.set(
+      -asset.center.x * sx,
+      -asset.minY * sy,
+      -asset.center.z * sz,
+    );
+
+    cloned.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const rawMat = obj.material as THREE.MeshStandardMaterial | undefined;
+      const matName = (rawMat?.name || obj.name || '').toLowerCase();
+      obj.castShadow = !matName.includes('warm_glow') && !matName.includes('fire_glow');
+      obj.receiveShadow = true;
+
+      if (!(rawMat instanceof THREE.MeshStandardMaterial)) return;
+      const m = rawMat.clone();
+
+      if (matName.includes('window_warm')) {
+        m.color.set('#385778');
+        m.emissive.set('#ffe4a0');
+        m.emissiveIntensity = 0.44;
+        m.roughness = 0.12;
+        m.metalness = 0.28;
+        m.envMapIntensity = 1.65;
+        m.userData.wiHouseWindow = true;
+      } else if (matName.includes('fire_glow')) {
+        m.color.set('#fb923c');
+        m.emissive.set('#ff7b1c');
+        m.emissiveIntensity = 2.8;
+        m.roughness = 0.35;
+      } else if (matName.includes('warm_glow')) {
+        m.color.set('#fff3c4');
+        m.emissive.set('#fde047');
+        m.emissiveIntensity = 2.35;
+        m.roughness = 0.25;
+      } else if (matName.includes('chrome')) {
+        m.roughness = 0.14;
+        m.metalness = 0.94;
+        m.envMapIntensity = 2.2;
+      } else if (matName.includes('copper')) {
+        m.roughness = 0.16;
+        m.metalness = 0.92;
+        m.envMapIntensity = 2.1;
+      } else if (matName.includes('steel')) {
+        m.roughness = 0.3;
+        m.metalness = 0.72;
+        m.envMapIntensity = 1.45;
+      } else if (matName.includes('gold')) {
+        m.roughness = 0.28;
+        m.metalness = 0.32;
+        m.envMapIntensity = 1.35;
+      } else if (matName.includes('snow')) {
+        m.roughness = 0.6;
+        m.metalness = 0.04;
+        m.envMapIntensity = 1.1;
+      } else {
+        m.envMapIntensity = 0.9;
+      }
+      obj.material = m;
+    });
+
+    inner.add(cloned);
+    inner.rotation.y = rotY;
+    root.add(inner);
     return root;
   }
 }
